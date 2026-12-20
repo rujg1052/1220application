@@ -88,34 +88,3 @@ export const GACHA_RATES: { rarity: Rarity; percent: number }[] = [
   { rarity: 'R', percent: 80 },
 ];
 export const GACHA_COST = { 1: 100, 10: 900 } as const;
-
-// 8x8 도트 그림. H 머리 S 피부 E 눈 O 옷 A 장식 L 다리
-export const HERO_PIXELS = [
-  '..HHHH..',
-  '.HHHHHH.',
-  '.HSSSSH.',
-  '.SESSES.',
-  '..SSSS..',
-  '.OOAAOO.',
-  '.OOOOOO.',
-  '..L..L..',
-];
-
-const paletteCache = new Map<string, Record<string, string>>();
-
-/** 같은 캐릭터에는 항상 같은 객체를 돌려줌 (Sprite가 다시 그려지지 않게) */
-export function heroPalette(c: CharacterDef): Record<string, string> {
-  let p = paletteCache.get(c.id);
-  if (!p) {
-    p = {
-      H: c.colors.hair,
-      S: c.colors.skin,
-      E: '#222222',
-      O: c.colors.outfit,
-      A: c.colors.accent,
-      L: '#3a2a1a',
-    };
-    paletteCache.set(c.id, p);
-  }
-  return p;
-}

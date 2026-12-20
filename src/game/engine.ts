@@ -3,13 +3,22 @@
 import type { CharacterDef } from './characters';
 import type { StageDef } from './stages';
 
-export type MonsterKind = 's' | 'b' | 'k';
+export type MonsterKind = 's' | 'b' | 'k' | 'K';
 
-export const MONSTER_STATS: Record<MonsterKind, { name: string; hp: number; atk: number; speed: number }> = {
-  s: { name: '슬라임', hp: 40, atk: 6, speed: 1.2 },
-  b: { name: '박쥐', hp: 26, atk: 5, speed: 2.2 },
-  k: { name: '해골기사', hp: 80, atk: 10, speed: 1.0 },
+export const MONSTER_KINDS: MonsterKind[] = ['s', 'b', 'k', 'K'];
+
+export const MONSTER_STATS: Record<
+  MonsterKind,
+  { name: string; hp: number; atk: number; speed: number; size: number; sprite: 's' | 'b' | 'k' }
+> = {
+  s: { name: '슬라임', hp: 40, atk: 6, speed: 1.2, size: 1, sprite: 's' },
+  b: { name: '박쥐', hp: 26, atk: 5, speed: 2.2, size: 1, sprite: 'b' },
+  k: { name: '해골기사', hp: 80, atk: 10, speed: 1.0, size: 1, sprite: 'k' },
+  K: { name: '해골 왕', hp: 360, atk: 12, speed: 0.8, size: 1.7, sprite: 'k' }, // 보스: 스테이지 배율 없음
 };
+
+/** 지나갈 수 없는 칸: # 벽, T 나무, R 바위 */
+export const BLOCKING = new Set(['#', 'T', 'R']);
 
 export type Monster = {
   id: number;
@@ -87,13 +96,14 @@ export function createBattle(hero: CharacterDef, stage: StageDef): BattleState {
     walls.push([]);
     for (let x = 0; x < cols; x++) {
       const ch = stage.map[y][x];
-      walls[y].push(ch === '#');
+      walls[y].push(BLOCKING.has(ch));
       if (ch === 'P') {
         px = x + 0.5;
         py = y + 0.5;
-      } else if (ch === 's' || ch === 'b' || ch === 'k') {
+      } else if (ch === 's' || ch === 'b' || ch === 'k' || ch === 'K') {
         const st = MONSTER_STATS[ch];
-        const hp = Math.round(st.hp * mul);
+        const m = ch === 'K' ? 1 : mul;
+        const hp = Math.round(st.hp * m);
         monsters.push({
           id: nextId++,
           kind: ch,
@@ -101,7 +111,7 @@ export function createBattle(hero: CharacterDef, stage: StageDef): BattleState {
           y: y + 0.5,
           hp,
           maxHp: hp,
-          atk: Math.round(st.atk * mul),
+          atk: Math.round(st.atk * m),
           speed: st.speed,
           touchReadyAt: 0,
           frozenUntil: 0,
@@ -293,12 +303,13 @@ export function step(s: BattleState, dt: number, input: Input): void {
     if (m.hp <= 0 || s.t < m.frozenUntil) continue;
     const d = dist(m, p);
     if (d < AGGRO_RANGE) m.aggro = true;
-    if (m.aggro && d > 0.75) {
+    if (m.aggro && d > 0.75 * MONSTER_STATS[m.kind].size) {
       const mx = ((p.x - m.x) / d) * m.speed * dt;
       const my = ((p.y - m.y) / d) * m.speed * dt;
       moveWithCollision(s, m, mx, my);
     }
-    if (d < 0.85 && s.t >= m.touchReadyAt) {
+    const reach = 0.85 * MONSTER_STATS[m.kind].size;
+    if (d < reach && s.t >= m.touchReadyAt) {
       m.touchReadyAt = s.t + TOUCH_CD;
       if (s.t >= p.shieldUntil) {
         p.hp = Math.max(0, p.hp - m.atk);

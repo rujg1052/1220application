@@ -5,8 +5,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Updates from 'expo-updates';
 import type { RootStackParamList } from '../../App';
 import { useGame } from '../game/GameContext';
-import { CHARACTER_BY_ID, CHARACTERS, HERO_PIXELS, heroPalette } from '../game/characters';
-import { Sprite } from '../game/Sprite';
+import { CHARACTER_BY_ID, CHARACTERS } from '../game/characters';
+import { Portrait } from '../game/Portrait';
 import { Button, C, GemBadge } from '../ui';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
@@ -73,7 +73,7 @@ export default function HomeScreen({ navigation }: Props) {
       <View style={styles.heroBox}>
         {hero ? (
           <>
-            <Sprite pixels={HERO_PIXELS} palette={heroPalette(hero)} size={112} />
+            <Portrait id={hero.id} size={140} />
             <Text style={styles.heroName}>{hero.name}</Text>
             <Text style={styles.heroSub}>모험에 데려갈 캐릭터</Text>
           </>

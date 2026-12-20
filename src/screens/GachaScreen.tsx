@@ -7,11 +7,9 @@ import {
   CHARACTERS,
   GACHA_COST,
   GACHA_RATES,
-  HERO_PIXELS,
   RARITY_COLOR,
-  heroPalette,
 } from '../game/characters';
-import { Sprite } from '../game/Sprite';
+import { Portrait } from '../game/Portrait';
 import { Button, C, GemBadge } from '../ui';
 
 export default function GachaScreen() {
@@ -65,7 +63,7 @@ export default function GachaScreen() {
               return (
                 <View key={i} style={[styles.card, { borderColor: RARITY_COLOR[r.rarity] }]}>
                   <Text style={[styles.rarity, { color: RARITY_COLOR[r.rarity] }]}>{r.rarity}</Text>
-                  <Sprite pixels={HERO_PIXELS} palette={heroPalette(c)} size={48} />
+                  <Portrait id={c.id} size={56} />
                   <Text style={styles.cardName} numberOfLines={2}>
                     {c.name}
                   </Text>

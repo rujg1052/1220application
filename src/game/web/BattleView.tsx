@@ -1,0 +1,476 @@
+'use dom';
+
+// Phaser로 그리는 전투 화면. 앱 안의 웹뷰(Expo DOM 컴포넌트)에서 돌아갑니다.
+// 전투 규칙은 ../engine.ts를 그대로 쓰고, 여기서는 그림·애니메이션·효과·조작만 담당합니다.
+import React, { useEffect, useRef } from 'react';
+import Phaser from 'phaser';
+import { CHARACTER_BY_ID, CharacterDef } from '../characters';
+import { STAGES, StageDef } from '../stages';
+import { BattleState, createBattle, Input, MONSTER_STATS, step } from '../engine';
+import { ART } from './artData';
+
+const T = 32; // 타일·프레임 크기(px)
+const DIRS = ['down', 'left', 'right', 'up'] as const;
+
+type Props = {
+  heroId: string;
+  stageId: number;
+  attempt: number;
+  onFinish: (result: { won: boolean; ms: number }) => Promise<void>;
+  dom?: import('expo/dom').DOMProps;
+};
+
+type Shared = {
+  hero: CharacterDef;
+  stage: StageDef;
+  input: Input;
+  state: BattleState | null;
+  finish: (won: boolean, ms: number) => void;
+};
+
+// ---------------- 전투 장면 ----------------
+class BattleScene extends Phaser.Scene {
+  private shared!: Shared;
+  private s!: BattleState;
+  private heroSprite!: Phaser.GameObjects.Sprite;
+  private heroShadow!: Phaser.GameObjects.Ellipse;
+  private monsterSprites = new Map<number, { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; bar: Phaser.GameObjects.Graphics; lastHp: number; dead: boolean }>();
+  private seenEffects = new Set<number>();
+  private lastHeroHp = 0;
+  private ended = false;
+
+  constructor() {
+    super('battle');
+  }
+
+  init(data: { shared: Shared }) {
+    this.shared = data.shared;
+    this.monsterSprites.clear();
+    this.seenEffects.clear();
+    this.ended = false;
+  }
+
+  preload() {
+    const { hero } = this.shared;
+    this.load.spritesheet('tiles', ART.tiles, { frameWidth: T, frameHeight: T });
+    this.load.spritesheet(`hero`, (ART.heroes as Record<string, string>)[hero.id], { frameWidth: T, frameHeight: T });
+    for (const k of ['s', 'b', 'k'] as const) {
+      this.load.spritesheet(`mon-${k}`, (ART.monsters as Record<string, string>)[k], { frameWidth: T, frameHeight: T });
+    }
+    // 작은 흰 점(파티클용)
+    const g = this.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0xffffff, 1).fillCircle(4, 4, 4);
+    g.generateTexture('dot', 8, 8);
+    g.destroy();
+  }
+
+  create() {
+    const { hero, stage } = this.shared;
+    this.s = createBattle(hero, stage);
+    this.shared.state = this.s;
+    this.lastHeroHp = this.s.player.hp;
+
+    this.drawMap(stage);
+
+    // 애니메이션
+    DIRS.forEach((d, row) => {
+      this.anims.remove(`walk-${d}`);
+      this.anims.create({
+        key: `walk-${d}`,
+        frames: this.anims.generateFrameNumbers('hero', { start: row * 4, end: row * 4 + 3 }),
+        frameRate: 9,
+        repeat: -1,
+      });
+    });
+    for (const k of ['s', 'b', 'k']) {
+      if (!this.anims.exists(`mon-${k}`)) {
+        this.anims.create({ key: `mon-${k}`, frames: this.anims.generateFrameNumbers(`mon-${k}`, { start: 0, end: 3 }), frameRate: k === 'b' ? 10 : 6, repeat: -1 });
+      }
+    }
+
+    // 주인공
+    const p = this.s.player;
+    this.heroShadow = this.add.ellipse(p.x * T, p.y * T + 12, 20, 7, 0x000000, 0.3);
+    this.heroSprite = this.add.sprite(p.x * T, p.y * T, 'hero', 12).setOrigin(0.5, 0.6);
+
+    // 몬스터
+    for (const m of this.s.monsters) {
+      const st = MONSTER_STATS[m.kind];
+      const shadow = this.add.ellipse(m.x * T, m.y * T + 10 * st.size, 20 * st.size, 7 * st.size, 0x000000, 0.3);
+      const sprite = this.add.sprite(m.x * T, m.y * T, `mon-${st.sprite}`).setOrigin(0.5, 0.6).setScale(st.size);
+      sprite.play({ key: `mon-${st.sprite}`, startFrame: m.id % 4 });
+      if (m.kind === 'K') sprite.setTint(0xff9a9a);
+      const bar = this.add.graphics();
+      this.monsterSprites.set(m.id, { sprite, shadow, bar, lastHp: m.hp, dead: false });
+    }
+
+    // 카메라: 지도 안에서 주인공을 따라감, 화면 가로에 9칸 정도가 보이게
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, this.s.cols * T, this.s.rows * T);
+    cam.setRoundPixels(true);
+    const fit = () => cam.setZoom(Math.max(1, Math.min(this.scale.width / (9.5 * T), this.scale.height / (11 * T))));
+    fit();
+    this.scale.on('resize', fit);
+    cam.startFollow(this.heroSprite, true, 0.12, 0.12);
+    cam.fadeIn(350, 0, 0, 0);
+
+    this.scene.launch('ui', { shared: this.shared });
+    this.scene.bringToTop('ui');
+    this.showBanner(`${stage.id}. ${stage.name}`, '#ffffff');
+  }
+
+  private drawMap(stage: StageDef) {
+    const rows = stage.map.length;
+    const cols = stage.map[0].length;
+    const at = (x: number, y: number) => (y < 0 || y >= rows || x < 0 || x >= cols ? '#' : stage.map[y][x]);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const ch = at(x, y);
+        const px = x * T + T / 2;
+        const py = y * T + T / 2;
+        if (ch === '#') {
+          // 아래가 길이면 벽 앞면, 아니면 윗면
+          this.add.image(px, py, 'tiles', at(x, y + 1) === '#' ? 4 : 5).setDepth(-10);
+          continue;
+        }
+        // 바닥: = 흙길, * 꽃, P는 옆이 흙길이면 흙길, 나머지는 풀(가끔 무늬)
+        const n = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+        const nearPath = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('=');
+        const floor = ch === '=' || (ch === 'P' && nearPath) ? 3 : ch === '*' ? 2 : n < 0.25 ? 1 : 0;
+        this.add.image(px, py, 'tiles', floor).setDepth(-20);
+        if (ch === 'T') this.add.image(px, py - 6, 'tiles', 6).setDepth(py + 10);
+        if (ch === 'R') this.add.image(px, py, 'tiles', 7).setDepth(py);
+      }
+    }
+  }
+
+  /** 화면 가운데 큰 글씨: 조작 화면(UIScene)이 그림 (카메라 확대와 무관하게) */
+  showBanner(text: string, color: string) {
+    this.time.delayedCall(50, () => this.game.events.emit('banner', text, color));
+  }
+
+  private floatText(x: number, y: number, text: string, color: string) {
+    const t = this.add
+      .text(x, y, text, { fontFamily: 'sans-serif', fontSize: '12px', fontStyle: 'bold', color, stroke: '#000', strokeThickness: 3 })
+      .setOrigin(0.5)
+      .setDepth(9000);
+    this.tweens.add({ targets: t, y: y - 18, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  }
+
+  private burst(x: number, y: number, color: number, count = 8) {
+    const em = this.add.particles(x, y, 'dot', {
+      speed: { min: 40, max: 120 },
+      lifespan: 400,
+      scale: { start: 0.6, end: 0 },
+      tint: color,
+      emitting: false,
+    });
+    em.setDepth(8000);
+    em.explode(count);
+    this.time.delayedCall(600, () => em.destroy());
+  }
+
+  update(_time: number, deltaMs: number) {
+    const s = this.s;
+    if (!s) return;
+    const dt = Math.min(0.05, deltaMs / 1000);
+    if (s.status === 'playing') step(s, dt, this.shared.input);
+    const p = s.player;
+
+    // 주인공
+    const moving = Math.hypot(this.shared.input.dx, this.shared.input.dy) > 0.1 && s.status === 'playing';
+    const dir = Math.abs(p.faceX) > Math.abs(p.faceY) ? (p.faceX < 0 ? 'left' : 'right') : p.faceY < 0 ? 'up' : 'down';
+    const row = DIRS.indexOf(dir);
+    if (moving) this.heroSprite.play(`walk-${dir}`, true);
+    else {
+      this.heroSprite.stop();
+      this.heroSprite.setFrame(row * 4);
+    }
+    this.heroSprite.setPosition(p.x * T, p.y * T).setDepth(p.y * T);
+    this.heroShadow.setPosition(p.x * T, p.y * T + 12).setDepth(p.y * T - 1);
+    if (p.shieldUntil > s.t) this.heroSprite.setTint(0xfff3a0);
+    else if (p.hitUntil > s.t) this.heroSprite.setTintFill(0xff5555);
+    else this.heroSprite.clearTint();
+
+    if (p.hp < this.lastHeroHp) {
+      this.cameras.main.shake(120, 0.006);
+      this.floatText(p.x * T, p.y * T - 18, `-${this.lastHeroHp - p.hp}`, '#ff6b6b');
+    } else if (p.hp > this.lastHeroHp) {
+      this.floatText(p.x * T, p.y * T - 18, `+${p.hp - this.lastHeroHp}`, '#7dffa8');
+      this.burst(p.x * T, p.y * T, 0xfff07a, 14);
+    }
+    this.lastHeroHp = p.hp;
+
+    // 몬스터
+    for (const m of s.monsters) {
+      const v = this.monsterSprites.get(m.id);
+      if (!v || v.dead) continue;
+      const size = MONSTER_STATS[m.kind].size;
+      if (m.hp < v.lastHp) {
+        this.floatText(m.x * T, m.y * T - 16 * size, `${v.lastHp - m.hp}`, '#ffffff');
+        this.burst(m.x * T, m.y * T, 0xffffff, 5);
+      }
+      v.lastHp = m.hp;
+      if (m.hp <= 0) {
+        v.dead = true;
+        v.bar.destroy();
+        this.burst(m.x * T, m.y * T, m.kind === 's' ? 0x56c271 : m.kind === 'b' ? 0x8a6bc9 : 0xe8e4d8, 16);
+        this.tweens.add({ targets: [v.sprite, v.shadow], alpha: 0, scale: size * 1.4, duration: 300, onComplete: () => { v.sprite.destroy(); v.shadow.destroy(); } });
+        continue;
+      }
+      v.sprite.setPosition(m.x * T, m.y * T).setDepth(m.y * T);
+      v.sprite.setFlipX(m.x > p.x);
+      v.shadow.setPosition(m.x * T, m.y * T + 10 * size).setDepth(m.y * T - 1);
+      if (m.frozenUntil > s.t) {
+        v.sprite.setTint(0x9fe3ff);
+        v.sprite.anims.pause();
+      } else {
+        if (v.sprite.anims.isPaused) v.sprite.anims.resume();
+        if (m.hitUntil > s.t) v.sprite.setTintFill(0xffffff);
+        else if (m.kind === 'K') v.sprite.setTint(0xff9a9a);
+        else v.sprite.clearTint();
+      }
+      // 체력 막대
+      const w = 22 * size;
+      v.bar.clear();
+      v.bar.fillStyle(0x000000, 0.6).fillRect(m.x * T - w / 2, m.y * T - 20 * size, w, 4);
+      v.bar.fillStyle(m.kind === 'K' ? 0xff4d4d : 0xe5534b, 1).fillRect(m.x * T - w / 2, m.y * T - 20 * size, (w * m.hp) / m.maxHp, 4);
+      v.bar.setDepth(9000);
+    }
+
+    // 엔진이 만든 효과를 화면 효과로
+    for (const e of s.effects) {
+      if (this.seenEffects.has(e.id)) continue;
+      this.seenEffects.add(e.id);
+      if (e.kind === 'ring') {
+        const color = Phaser.Display.Color.HexStringToColor(e.color.slice(0, 7)).color;
+        const ring = this.add.circle(e.x * T, e.y * T, 4, color, 0.25).setStrokeStyle(3, color, 0.9).setDepth(7000);
+        this.tweens.add({ targets: ring, radius: e.r * T, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+        if (e.r >= 3) this.cameras.main.shake(200, 0.01);
+        this.burst(e.x * T, e.y * T, color, 20);
+      } else if (e.kind === 'line' && e.x2 !== undefined && e.y2 !== undefined) {
+        const color = Phaser.Display.Color.HexStringToColor(e.color.slice(0, 7)).color;
+        const bolt = this.add.rectangle(e.x * T, e.y * T, 10, 3, color).setDepth(7000);
+        bolt.setRotation(Math.atan2(e.y2 - e.y, e.x2 - e.x));
+        this.tweens.add({ targets: bolt, x: e.x2 * T, y: e.y2 * T, duration: 110, onComplete: () => bolt.destroy() });
+      } else if (e.kind === 'hit') {
+        const slash = this.add.arc(e.x * T, e.y * T, 10, 200, 340, false, 0xffffff, 0).setStrokeStyle(2, 0xffffff, 0.9).setDepth(7000);
+        this.tweens.add({ targets: slash, scale: 1.6, alpha: 0, duration: 140, onComplete: () => slash.destroy() });
+      }
+    }
+
+    if (s.status !== 'playing' && !this.ended) {
+      this.ended = true;
+      const won = s.status === 'won';
+      this.showBanner(won ? 'STAGE CLEAR!' : 'DEFEATED…', won ? '#ffd166' : '#ff6b6b');
+      if (won) this.cameras.main.flash(250, 255, 240, 200);
+      else this.tweens.add({ targets: this.heroSprite, angle: 90, alpha: 0.6, duration: 400 });
+      // 실제 시간 기준(웹뷰가 느려져도 결과 창은 제때 뜨게)
+      const ms = s.t * 1000;
+      setTimeout(() => this.shared.finish(won, ms), 1100);
+    }
+  }
+}
+
+// ---------------- 조작 화면(위에 겹치는 장면) ----------------
+class UIScene extends Phaser.Scene {
+  private shared!: Shared;
+  private stick!: { base: Phaser.GameObjects.Arc; knob: Phaser.GameObjects.Arc; pointerId: number | null; cx: number; cy: number };
+  private hpBar!: Phaser.GameObjects.Graphics;
+  private hpText!: Phaser.GameObjects.Text;
+  private enemyText!: Phaser.GameObjects.Text;
+  private skillBtn!: Phaser.GameObjects.Arc;
+  private skillCd!: Phaser.GameObjects.Graphics;
+  private skillText!: Phaser.GameObjects.Text;
+  private atkBtn!: Phaser.GameObjects.Arc;
+
+  constructor() {
+    super('ui');
+  }
+
+  init(data: { shared: Shared }) {
+    this.shared = data.shared;
+  }
+
+  create() {
+    this.input.addPointer(3);
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const R = Math.min(W, H) * 0.13;
+
+    // 상단: 체력·남은 적
+    this.hpBar = this.add.graphics();
+    this.hpText = this.add.text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
+    this.enemyText = this.add.text(W - 12, 14, '', { fontFamily: 'sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 0.5);
+
+    // 왼쪽 아래: 가상 조이스틱 (왼쪽 절반 어디서든 시작)
+    const cx = R * 1.5;
+    const cy = H - R * 1.6;
+    this.stick = {
+      base: this.add.circle(cx, cy, R, 0xffffff, 0.12).setStrokeStyle(2, 0xffffff, 0.35),
+      knob: this.add.circle(cx, cy, R * 0.45, 0xffffff, 0.45),
+      pointerId: null,
+      cx,
+      cy,
+    };
+
+    // 오른쪽 아래: 공격·스킬
+    this.atkBtn = this.add.circle(W - R * 1.4, H - R * 1.4, R * 0.85, 0xe5534b, 0.85).setStrokeStyle(3, 0x000000, 0.3);
+    this.add.text(this.atkBtn.x, this.atkBtn.y, '공격', { fontFamily: 'sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#fff' }).setOrigin(0.5);
+    this.skillBtn = this.add.circle(W - R * 3.1, H - R * 0.95, R * 0.62, 0xb06ad9, 0.9).setStrokeStyle(3, 0x000000, 0.3);
+    this.skillCd = this.add.graphics();
+    this.skillText = this.add.text(this.skillBtn.x, this.skillBtn.y, '', { fontFamily: 'sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#fff', align: 'center' }).setOrigin(0.5);
+
+    const inCircle = (pt: Phaser.Input.Pointer, c: Phaser.GameObjects.Arc) => Phaser.Math.Distance.Between(pt.x, pt.y, c.x, c.y) <= c.radius * 1.15;
+    const held = new Map<number, 'atk' | 'skill'>();
+
+    this.input.on('pointerdown', (pt: Phaser.Input.Pointer) => {
+      if (inCircle(pt, this.atkBtn)) {
+        held.set(pt.id, 'atk');
+        this.shared.input.attack = true;
+        this.atkBtn.setScale(0.92);
+      } else if (inCircle(pt, this.skillBtn)) {
+        held.set(pt.id, 'skill');
+        this.shared.input.skill = true;
+        this.skillBtn.setScale(0.92);
+      } else if (pt.x < this.scale.width * 0.5 && this.stick.pointerId === null) {
+        this.stick.pointerId = pt.id;
+        this.stick.cx = pt.x;
+        this.stick.cy = pt.y;
+        this.stick.base.setPosition(pt.x, pt.y);
+        this.stick.knob.setPosition(pt.x, pt.y);
+      }
+    });
+    this.input.on('pointermove', (pt: Phaser.Input.Pointer) => {
+      if (pt.id !== this.stick.pointerId) return;
+      const dx = pt.x - this.stick.cx;
+      const dy = pt.y - this.stick.cy;
+      const len = Math.hypot(dx, dy);
+      const max = this.stick.base.radius;
+      const k = len > max ? max / len : 1;
+      this.stick.knob.setPosition(this.stick.cx + dx * k, this.stick.cy + dy * k);
+      const dead = max * 0.18;
+      this.shared.input.dx = len > dead ? dx / Math.max(len, 1) : 0;
+      this.shared.input.dy = len > dead ? dy / Math.max(len, 1) : 0;
+    });
+    const release = (pt: Phaser.Input.Pointer) => {
+      const h = held.get(pt.id);
+      if (h === 'atk') {
+        this.shared.input.attack = false;
+        this.atkBtn.setScale(1);
+      } else if (h === 'skill') {
+        this.shared.input.skill = false;
+        this.skillBtn.setScale(1);
+      }
+      held.delete(pt.id);
+      if (pt.id === this.stick.pointerId) {
+        this.stick.pointerId = null;
+        this.shared.input.dx = 0;
+        this.shared.input.dy = 0;
+        this.stick.knob.setPosition(this.stick.base.x, this.stick.base.y);
+      }
+    };
+    this.input.on('pointerup', release);
+    this.input.on('pointerupoutside', release);
+
+    // 화면 가운데 큰 글씨 (스테이지 이름, 클리어 등)
+    const onBanner = (text: string, color: string) => {
+      const label = this.add
+        .text(this.scale.width / 2, this.scale.height * 0.32, text, {
+          fontFamily: 'sans-serif',
+          fontSize: '26px',
+          fontStyle: 'bold',
+          color,
+          stroke: '#000000',
+          strokeThickness: 6,
+        })
+        .setOrigin(0.5)
+        .setAlpha(0)
+        .setScale(0.8);
+      this.tweens.add({
+        targets: label,
+        alpha: 1,
+        scale: 1,
+        duration: 260,
+        ease: 'Back.easeOut',
+        yoyo: true,
+        hold: 1000,
+        onComplete: () => label.destroy(),
+      });
+    };
+    this.game.events.on('banner', onBanner);
+    this.events.once('shutdown', () => this.game.events.off('banner', onBanner));
+  }
+
+  update() {
+    const s = this.shared.state;
+    if (!s) return;
+    const W = this.scale.width;
+    const p = s.player;
+    const bw = Math.min(220, W * 0.5);
+    this.hpBar.clear();
+    this.hpBar.fillStyle(0x000000, 0.55).fillRoundedRect(12, 6, bw, 16, 6);
+    const ratio = p.hp / p.maxHp;
+    this.hpBar.fillStyle(ratio > 0.5 ? 0x4cc38a : ratio > 0.25 ? 0xf0b429 : 0xe5534b, 1).fillRoundedRect(14, 8, (bw - 4) * ratio, 12, 5);
+    this.hpText.setPosition(12 + bw / 2, 14).setText(`${this.shared.hero.name}  ${p.hp}/${p.maxHp}`);
+    this.enemyText.setText(`남은 적 ${s.monsters.filter((m) => m.hp > 0).length}`);
+
+    const left = Math.max(0, p.skillReadyAt - s.t);
+    const btn = this.skillBtn;
+    this.skillCd.clear();
+    if (left > 0) {
+      this.skillCd.fillStyle(0x000000, 0.55);
+      this.skillCd.slice(btn.x, btn.y, btn.radius, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * left) / this.shared.hero.skillCd, false).fillPath();
+      this.skillText.setText(`${Math.ceil(left)}`);
+    } else {
+      this.skillText.setText(this.shared.hero.skillName);
+    }
+  }
+}
+
+export default function BattleView({ heroId, stageId, attempt, onFinish }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const hero = CHARACTER_BY_ID[heroId];
+    const stage = STAGES.find((s) => s.id === stageId) ?? STAGES[0];
+    if (!host.current || !hero) return;
+
+    const shared: Shared = {
+      hero,
+      stage,
+      input: { dx: 0, dy: 0, attack: false, skill: false },
+      state: null,
+      finish: (won, ms) => {
+        onFinish({ won, ms }).catch(() => {});
+      },
+    };
+
+    const game = new Phaser.Game({
+      type: Phaser.AUTO,
+      parent: host.current,
+      backgroundColor: '#1b1d2b',
+      pixelArt: true,
+      scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+      input: { activePointers: 4 },
+      banner: false,
+      scene: [],
+    });
+    game.scene.add('battle', BattleScene, true, { shared });
+    game.scene.add('ui', UIScene, false);
+    (window as unknown as { __battle?: unknown }).__battle = { game, shared };
+
+    return () => {
+      game.destroy(true);
+    };
+    // attempt가 바뀌면 처음부터 다시
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heroId, stageId, attempt]);
+
+  return (
+    <div
+      ref={host}
+      style={{ width: '100vw', height: '100vh', overflow: 'hidden', touchAction: 'none', userSelect: 'none', background: '#1b1d2b' }}
+    />
+  );
+}

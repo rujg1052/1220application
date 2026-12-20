@@ -1,11 +1,10 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useGame } from '../game/GameContext';
-import { CHARACTERS, HERO_PIXELS, RARITY_COLOR, heroPalette } from '../game/characters';
-import { Sprite } from '../game/Sprite';
+import { CHARACTERS, RARITY_COLOR } from '../game/characters';
+import { Portrait } from '../game/Portrait';
 import { C } from '../ui';
 
-const SILHOUETTE: Record<string, string> = { H: '#3a3d55', S: '#3a3d55', E: '#3a3d55', O: '#3a3d55', A: '#3a3d55', L: '#3a3d55' };
 
 export default function CollectionScreen() {
   const { owned, selectedId, select } = useGame();
@@ -28,7 +27,7 @@ export default function CollectionScreen() {
               !has && { opacity: 0.6 },
             ]}
           >
-            <Sprite pixels={HERO_PIXELS} palette={has ? heroPalette(c) : SILHOUETTE} size={56} />
+            <Portrait id={c.id} size={56} locked={!has} />
             <View style={styles.info}>
               <View style={styles.nameLine}>
                 <Text style={[styles.rarity, { color: RARITY_COLOR[c.rarity] }]}>{c.rarity}</Text>

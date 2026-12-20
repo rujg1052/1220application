@@ -42,7 +42,7 @@ export default function App() {
             <Stack.Screen
               name="Battle"
               component={BattleScreen}
-              options={{ title: '전투', gestureEnabled: false }}
+              options={{ headerShown: false, gestureEnabled: false }}
             />
           </Stack.Navigator>
         </NavigationContainer>
