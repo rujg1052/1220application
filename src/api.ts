@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, isServerConfigured } from './config';
 import type { Rarity } from './game/characters';
+import type { Mail, Reward, ServerState } from './game/economy';
+import { mockRpc, useMock } from './devMock';
 
 let client: SupabaseClient | null = null;
 
@@ -23,6 +25,7 @@ function supabase(): SupabaseClient {
 
 /** 기기마다 익명 계정 하나를 만들어 계속 씀 (앱을 지우면 새 계정) */
 export async function ensureSession(): Promise<string> {
+  if (useMock) return 'mock';
   const sb = supabase();
   const { data } = await sb.auth.getSession();
   if (data.session) return data.session.user.id;
@@ -31,29 +34,26 @@ export async function ensureSession(): Promise<string> {
   return signed.user.id;
 }
 
-export async function fetchGems(): Promise<number> {
-  const { data, error } = await supabase().from('profiles').select('gems').maybeSingle();
-  if (error) throw new Error(error.message);
-  return data?.gems ?? 0;
-}
-
-export type Owned = Record<string, number>; // character_id → 보유 수
-
-export async function fetchOwned(): Promise<Owned> {
-  const { data, error } = await supabase().from('user_characters').select('character_id, count');
-  if (error) throw new Error(error.message);
-  const owned: Owned = {};
-  for (const row of data ?? []) owned[row.character_id] = row.count;
-  return owned;
-}
-
-export type PullResult = { character_id: string; rarity: Rarity; is_new: boolean };
-
 const SERVER_ERRORS: Record<string, string> = {
   'not enough gems': '보석이 부족해요.',
-  'reward cooldown': '보상은 20초에 한 번만 받을 수 있어요.',
+  'not enough credits': '크레딧이 부족해요.',
+  'not enough items': '재료가 부족해요.',
+  'not enough stamina': '스태미나가 부족해요.',
+  'not enough shards': '돌파 재료가 부족해요. 같은 캐릭터를 더 모집하세요.',
+  'not enough points': '모집 포인트가 부족해요.',
+  'already checked in': '오늘은 이미 출석했어요.',
+  'nothing to claim': '받을 보상이 없어요.',
+  'stage locked': '앞 스테이지를 먼저 클리어하세요.',
+  'need 3 stars': '별 3개로 클리어해야 소탕할 수 있어요.',
+  'max level': '이미 최대 레벨이에요.',
+  'max breakthrough': '이미 최대 돌파예요.',
+  'max weapon': '무기가 이미 최대 강화예요.',
+  'weapon locked': '5돌파하면 전용 무기가 열려요.',
+  'banner closed': '끝난 모집이에요.',
+  'invalid run': '전투 기록이 확인되지 않았어요.',
   'too fast': '클리어 기록이 확인되지 않았어요.',
   'not signed in': '로그인이 필요해요.',
+  'Could not find the function': '서버가 아직 새 버전이 아니에요 (supabase/v2.sql 실행 필요).',
 };
 
 function friendly(message: string): string {
@@ -63,17 +63,57 @@ function friendly(message: string): string {
   return message;
 }
 
-export async function pullGacha(count: 1 | 10): Promise<PullResult[]> {
-  const { data, error } = await supabase().rpc('pull_gacha', { p_count: count });
+async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (useMock) return (await mockRpc(name)) as T;
+  const { data, error } = await supabase().rpc(name, args);
   if (error) throw new Error(friendly(error.message));
-  return data as PullResult[];
+  return data as T;
 }
 
-export async function claimStageReward(stage: number, clearMs: number): Promise<number> {
-  const { data, error } = await supabase().rpc('claim_stage_reward', {
-    p_stage: stage,
-    p_clear_ms: Math.round(clearMs),
-  });
-  if (error) throw new Error(friendly(error.message));
-  return data as number;
-}
+type WithState = { state: ServerState };
+
+export const api = {
+  getState: () => rpc<ServerState>('get_state'),
+  attendance: () => rpc<WithState & { day: number; reward: Reward }>('claim_attendance'),
+  stageStart: (stage: number) => rpc<WithState & { run_id: number }>('stage_start', { p_stage: stage }),
+  stageFinish: (run: number, won: boolean, clearMs: number, hpPct: number) =>
+    rpc<
+      WithState & {
+        won: boolean;
+        stars?: number;
+        prev_stars?: number;
+        par_sec?: number;
+        reward?: Reward;
+        refund?: number;
+        expired?: boolean;
+      }
+    >('stage_finish', {
+      p_run: run,
+      p_won: won,
+      p_clear_ms: Math.round(clearMs),
+      p_hp_pct: Math.round(hpPct),
+    }),
+  stageSweep: (stage: number, times: number) =>
+    rpc<WithState & { reward: Reward }>('stage_sweep', { p_stage: stage, p_times: times }),
+  gachaPull: (banner: string, count: 1 | 10) =>
+    rpc<WithState & { results: PullResult[] }>('gacha_pull', { p_banner: banner, p_count: count }),
+  gachaExchange: (banner: string, char: string) =>
+    rpc<WithState & { character_id: string; is_new: boolean }>('gacha_exchange', {
+      p_banner: banner,
+      p_char: char,
+    }),
+  levelUp: (char: string, expS: number, expM: number) =>
+    rpc<WithState & { level: number; gained: number }>('char_level_up', {
+      p_char: char,
+      p_exp_s: expS,
+      p_exp_m: expM,
+    }),
+  breakthrough: (char: string) => rpc<WithState & { breakthrough: number }>('char_breakthrough', { p_char: char }),
+  weapon: (char: string) => rpc<WithState & { weapon_level: number }>('weapon_enhance', { p_char: char }),
+  missionClaim: (id: string | null) => rpc<WithState & { rewards: Reward[] }>('mission_claim', { p_id: id }),
+  mailList: () => rpc<Mail[]>('mail_list'),
+  mailClaim: (id: number | null) =>
+    rpc<WithState & { rewards: Reward[]; mails: Mail[] }>('mail_claim', { p_id: id }),
+};
+
+export type PullResult = { character_id: string; rarity: Rarity; is_new: boolean };

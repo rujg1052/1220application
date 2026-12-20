@@ -30,3 +30,29 @@ function PortraitImpl({ id, size, locked }: Props) {
 }
 
 export const Portrait = memo(PortraitImpl);
+
+// art/weapons/의 전용 무기 그림
+const WEAPONS: Record<string, ImageSourcePropType> = {
+  c01: require('../../art/weapons/c01.png'),
+  c02: require('../../art/weapons/c02.png'),
+  c03: require('../../art/weapons/c03.png'),
+  c04: require('../../art/weapons/c04.png'),
+  c05: require('../../art/weapons/c05.png'),
+  c06: require('../../art/weapons/c06.png'),
+  c07: require('../../art/weapons/c07.png'),
+  c08: require('../../art/weapons/c08.png'),
+};
+
+function WeaponIconImpl({ id, size, locked }: Props) {
+  const src = WEAPONS[id];
+  if (!src) return <View style={{ width: size, height: size }} />;
+  return (
+    <Image
+      source={src}
+      style={{ width: size, height: size, opacity: locked ? 0.35 : 1 }}
+      resizeMode="contain"
+    />
+  );
+}
+
+export const WeaponIcon = memo(WeaponIconImpl);

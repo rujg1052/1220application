@@ -1,51 +1,67 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ensureSession, fetchGems, fetchOwned, Owned } from '../api';
+import { api, ensureSession } from '../api';
 import { isServerConfigured } from '../config';
+import type { OwnedChar, ServerState } from './economy';
 
 type Status = 'unconfigured' | 'loading' | 'ready' | 'error';
 
-type GameState = {
+type GameCtx = {
   status: Status;
   error: string | null;
-  gems: number;
-  owned: Owned;
+  state: ServerState | null;
+  /** 보유 캐릭터 id → 정보 */
+  owned: Record<string, OwnedChar>;
   selectedId: string | null;
   refresh: () => Promise<void>;
-  setGems: (gems: number) => void;
-  setOwned: (updater: (prev: Owned) => Owned) => void;
+  /** 서버 함수가 돌려준 새 상태 반영 */
+  apply: (s: ServerState) => void;
   select: (id: string) => void;
+  /** state를 받은 순간의 기기 시각 (스태미나 타이머용) */
+  receivedAt: number;
 };
 
-const GameContext = createContext<GameState | null>(null);
+const GameContext = createContext<GameCtx | null>(null);
 const SELECTED_KEY = 'game:selectedCharacter';
 
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>(isServerConfigured ? 'loading' : 'unconfigured');
   const [error, setError] = useState<string | null>(null);
-  const [gems, setGems] = useState(0);
-  const [owned, setOwnedState] = useState<Owned>({});
+  const [state, setState] = useState<ServerState | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [receivedAt, setReceivedAt] = useState(0);
+  const loaded = useRef(false);
+
+  const apply = useCallback((s: ServerState) => {
+    setState(s);
+    setReceivedAt(Date.now());
+  }, []);
 
   const refresh = useCallback(async () => {
     if (!isServerConfigured) return;
-    setStatus((s) => (s === 'ready' ? s : 'loading'));
+    if (!loaded.current) setStatus('loading');
     try {
       await ensureSession();
-      const [g, o] = await Promise.all([fetchGems(), fetchOwned()]);
-      setGems(g);
-      setOwnedState(o);
+      const s = await api.getState();
+      apply(s);
       setError(null);
       setStatus('ready');
+      loaded.current = true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-      setStatus('error');
+      if (!loaded.current) setStatus('error');
     }
-  }, []);
+  }, [apply]);
 
   useEffect(() => {
     AsyncStorage.getItem(SELECTED_KEY).then((id) => id && setSelectedId(id));
     refresh();
+    // 앱으로 돌아올 때마다 (스태미나·날짜가 바뀌었을 수 있으니) 다시 받기
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') refresh();
+    });
+    return () => sub.remove();
   }, [refresh]);
 
   const select = useCallback((id: string) => {
@@ -53,20 +69,56 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(SELECTED_KEY, id).catch(() => {});
   }, []);
 
-  const setOwned = useCallback((updater: (prev: Owned) => Owned) => {
-    setOwnedState(updater);
-  }, []);
+  const owned = useMemo(() => {
+    const out: Record<string, OwnedChar> = {};
+    for (const c of state?.characters ?? []) out[c.id] = c;
+    return out;
+  }, [state]);
+
+  // 선택한 캐릭터가 없으면 보유 중 첫 캐릭터로
+  const effectiveSelected =
+    selectedId && owned[selectedId] ? selectedId : (state?.characters[0]?.id ?? null);
 
   const value = useMemo(
-    () => ({ status, error, gems, owned, selectedId, refresh, setGems, setOwned, select }),
-    [status, error, gems, owned, selectedId, refresh, setOwned, select]
+    () => ({
+      status,
+      error,
+      state,
+      owned,
+      selectedId: effectiveSelected,
+      refresh,
+      apply,
+      select,
+      receivedAt,
+    }),
+    [status, error, state, owned, effectiveSelected, refresh, apply, select, receivedAt]
   );
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
 }
 
-export function useGame(): GameState {
+export function useGame(): GameCtx {
   const ctx = useContext(GameContext);
   if (!ctx) throw new Error('useGame must be used inside GameProvider');
   return ctx;
+}
+
+/** 스태미나 실시간 표시 (서버 값 + 경과 시간) */
+export function useStamina(): { value: number; max: number; nextSec: number | null } {
+  const { state, receivedAt } = useGame();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (!state) return { value: 0, max: 120, nextSec: null };
+  const p = state.profile;
+  if (p.stamina >= p.stamina_max) return { value: p.stamina, max: p.stamina_max, nextSec: null };
+  // 서버 시각 = 받을 때의 서버 시각 + 그 뒤 흐른 시간 (기기 시계가 틀려도 정확)
+  const serverNow = Date.parse(state.now) + (Date.now() - receivedAt);
+  const elapsed = (serverNow - Date.parse(p.stamina_at)) / 1000;
+  const ticks = Math.max(0, Math.floor(elapsed / p.stamina_sec));
+  const value = Math.min(p.stamina_max, p.stamina + ticks);
+  const nextSec = value >= p.stamina_max ? null : Math.ceil(p.stamina_sec - (elapsed % p.stamina_sec));
+  return { value, max: p.stamina_max, nextSec };
 }

@@ -16,7 +16,11 @@ type Props = {
   heroId: string;
   stageId: number;
   attempt: number;
-  onFinish: (result: { won: boolean; ms: number }) => Promise<void>;
+  /** 성장(레벨·돌파·무기) 반영 배율 */
+  hpMul?: number;
+  atkMul?: number;
+  cdMul?: number;
+  onFinish: (result: { won: boolean; ms: number; hpPct: number }) => Promise<void>;
   dom?: import('expo/dom').DOMProps;
 };
 
@@ -25,7 +29,7 @@ type Shared = {
   stage: StageDef;
   input: Input;
   state: BattleState | null;
-  finish: (won: boolean, ms: number) => void;
+  finish: (won: boolean, ms: number, hpPct: number) => void;
 };
 
 // ---------------- 전투 장면 ----------------
@@ -116,7 +120,7 @@ class BattleScene extends Phaser.Scene {
 
     this.scene.launch('ui', { shared: this.shared });
     this.scene.bringToTop('ui');
-    this.showBanner(`${stage.id}. ${stage.name}`, '#ffffff');
+    this.showBanner(`${stage.chapter}-${((stage.id - 1) % 5) + 1}  ${stage.name}`, '#ffffff');
   }
 
   private drawMap(stage: StageDef) {
@@ -267,7 +271,8 @@ class BattleScene extends Phaser.Scene {
       else this.tweens.add({ targets: this.heroSprite, angle: 90, alpha: 0.6, duration: 400 });
       // 실제 시간 기준(웹뷰가 느려져도 결과 창은 제때 뜨게)
       const ms = s.t * 1000;
-      setTimeout(() => this.shared.finish(won, ms), 1100);
+      const hpPct = Math.max(0, (s.player.hp / s.player.maxHp) * 100);
+      setTimeout(() => this.shared.finish(won, ms, hpPct), 1100);
     }
   }
 }
@@ -428,11 +433,17 @@ class UIScene extends Phaser.Scene {
   }
 }
 
-export default function BattleView({ heroId, stageId, attempt, onFinish }: Props) {
+export default function BattleView({ heroId, stageId, attempt, hpMul = 1, atkMul = 1, cdMul = 1, onFinish }: Props) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const hero = CHARACTER_BY_ID[heroId];
+    const base = CHARACTER_BY_ID[heroId];
+    const hero = base && {
+      ...base,
+      hp: Math.round(base.hp * hpMul),
+      atk: Math.round(base.atk * atkMul),
+      skillCd: base.skillCd * cdMul,
+    };
     const stage = STAGES.find((s) => s.id === stageId) ?? STAGES[0];
     if (!host.current || !hero) return;
 
@@ -441,8 +452,8 @@ export default function BattleView({ heroId, stageId, attempt, onFinish }: Props
       stage,
       input: { dx: 0, dy: 0, attack: false, skill: false },
       state: null,
-      finish: (won, ms) => {
-        onFinish({ won, ms }).catch(() => {});
+      finish: (won, ms, hpPct) => {
+        onFinish({ won, ms, hpPct }).catch(() => {});
       },
     };
 
@@ -465,7 +476,7 @@ export default function BattleView({ heroId, stageId, attempt, onFinish }: Props
     };
     // attempt가 바뀌면 처음부터 다시
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroId, stageId, attempt]);
+  }, [heroId, stageId, attempt, hpMul, atkMul, cdMul]);
 
   return (
     <div

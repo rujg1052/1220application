@@ -1,18 +1,18 @@
 // 스테이지 지도 (가로 15칸)
 // 지형: # 벽, T 나무, R 바위 (못 지나감) / . 풀, * 꽃, = 흙길 (지나감)
 // 등장: P 시작 위치, s 슬라임, b 박쥐, k 해골기사, K 해골 왕
+// 보상·별 조건은 서버(supabase/v2.sql)가 정함. 스테이지를 늘리면 서버의 최대 스테이지(10)도 같이 바꿔야 함
 export type StageDef = {
   id: number;
+  chapter: number;
   name: string;
   map: string[];
-  reward: number; // 서버 claim_stage_reward와 같은 값: 50 + id * 30
 };
 
-export const STAGES: StageDef[] = [
+const CHAPTER1: Omit<StageDef, 'chapter'>[] = [
   {
     id: 1,
     name: '초원 입구',
-    reward: 80,
     map: [
       '###############',
       '#TT.........TT#',
@@ -35,7 +35,6 @@ export const STAGES: StageDef[] = [
   {
     id: 2,
     name: '어두운 숲',
-    reward: 110,
     map: [
       '###############',
       '#TTT.s...s.TTT#',
@@ -57,7 +56,6 @@ export const STAGES: StageDef[] = [
   {
     id: 3,
     name: '박쥐 동굴',
-    reward: 140,
     map: [
       '###############',
       '#b....###....b#',
@@ -78,7 +76,6 @@ export const STAGES: StageDef[] = [
   {
     id: 4,
     name: '무너진 성벽',
-    reward: 170,
     map: [
       '###############',
       '#..k.......k..#',
@@ -100,7 +97,6 @@ export const STAGES: StageDef[] = [
   {
     id: 5,
     name: '해골 왕의 방',
-    reward: 200,
     map: [
       '###############',
       '#.R.........R.#',
@@ -118,4 +114,25 @@ export const STAGES: StageDef[] = [
       '###############',
     ],
   },
+];
+
+// 2장: 같은 지형, 밤이 된 땅. 적이 강해짐(엔진의 스테이지 배율)
+const CHAPTER2_NAMES = ['밤의 초원', '안개 숲', '울림 동굴', '불타는 성벽', '해골 왕의 귀환'];
+
+// 2장은 슬라임 일부가 해골기사로 바뀜
+const harden = (row: string, i: number) => (i % 3 === 1 ? row.replace(/s/g, 'k') : row);
+
+export const STAGES: StageDef[] = [
+  ...CHAPTER1.map((st) => ({ ...st, chapter: 1 })),
+  ...CHAPTER1.map((st, i) => ({
+    id: st.id + 5,
+    chapter: 2,
+    name: CHAPTER2_NAMES[i],
+    map: st.map.map(harden),
+  })),
+];
+
+export const CHAPTERS = [
+  { id: 1, name: '1장 · 초원의 끝' },
+  { id: 2, name: '2장 · 밤이 오는 땅' },
 ];

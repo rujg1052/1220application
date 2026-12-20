@@ -1,0 +1,91 @@
+// 화면 확인용 가짜 서버. 웹에서 주소 뒤에 ?mock 을 붙였을 때만 쓰임 (휴대폰 앱에서는 절대 안 씀)
+import { Platform } from 'react-native';
+import type { Mail, ServerState } from './game/economy';
+
+export const useMock =
+  Platform.OS === 'web' && typeof location !== 'undefined' && location.search.includes('mock');
+
+const now = () => new Date().toISOString();
+
+const state: ServerState = {
+  now: now(),
+  profile: {
+    gems: 4230,
+    credits: 18450,
+    stamina: 74,
+    stamina_max: 120,
+    stamina_sec: 180,
+    stamina_at: new Date(Date.now() - 70_000).toISOString(),
+    att_count: 3,
+    att_claimed_today: false,
+  },
+  attendance_rewards: [
+    { gems: 100 },
+    { credits: 5000 },
+    { items: { exp_m: 3 } },
+    { gems: 150 },
+    { stamina: 60 },
+    { items: { wmat: 3 } },
+    { gems: 500 },
+  ],
+  items: { exp_s: 23, exp_m: 6, wmat: 4 },
+  characters: [
+    { id: 'c01', count: 3, level: 12, exp: 120, breakthrough: 1, shards: 1, weapon_level: 0 },
+    { id: 'c02', count: 1, level: 5, exp: 0, breakthrough: 0, shards: 0, weapon_level: 0 },
+    { id: 'c05', count: 2, level: 20, exp: 300, breakthrough: 0, shards: 1, weapon_level: 0 },
+    { id: 'c07', count: 7, level: 34, exp: 800, breakthrough: 5, shards: 1, weapon_level: 2 },
+  ],
+  stages: { '1': 3, '2': 3, '3': 2, '4': 1 },
+  missions: [
+    { id: 'd_login', period: 'daily', title: '접속하기', target: 1, progress: 1, claimed: true, reward: { stamina: 20 } },
+    { id: 'd_stage', period: 'daily', title: '스테이지 3회 클리어(소탕 포함)', target: 3, progress: 3, claimed: false, reward: { credits: 3000 } },
+    { id: 'd_gacha', period: 'daily', title: '모집 1회', target: 1, progress: 0, claimed: false, reward: { gems: 30 } },
+    { id: 'd_level', period: 'daily', title: '캐릭터 레벨 1 올리기', target: 1, progress: 0, claimed: false, reward: { items: { exp_s: 5 } } },
+    { id: 'd_all', period: 'daily', title: '일일 임무 모두 완료', target: 4, progress: 1, claimed: false, reward: { gems: 100, stamina: 30 } },
+    { id: 'w_stage', period: 'weekly', title: '스테이지 30회 클리어', target: 30, progress: 12, claimed: false, reward: { gems: 200 } },
+    { id: 'w_daily', period: 'weekly', title: '일일 임무 5일 완료', target: 5, progress: 2, claimed: false, reward: { gems: 400 } },
+  ],
+  mail_unread: 1,
+  banners: [
+    { id: 'pickup_c07', name: '용기사 카이 픽업', kind: 'pickup', pickup_id: 'c07', ends_at: new Date(Date.now() + 9 * 86400000).toISOString(), points: 137 },
+    { id: 'standard', name: '상시 모집', kind: 'standard', pickup_id: null, ends_at: null, points: 40 },
+  ],
+};
+
+const mails: Mail[] = [
+  {
+    id: 1,
+    title: '아르투아에 오신 걸 환영해요',
+    body: '모험을 시작하는 데 쓰세요. 레벨업·돌파·전용 무기로 캐릭터를 키워 보세요.',
+    rewards: { gems: 3000, credits: 20000, items: { exp_m: 10, wmat: 5 } },
+    created_at: now(),
+    expires_at: new Date(Date.now() + 29 * 86400000).toISOString(),
+    claimed: false,
+  },
+];
+
+export async function mockRpc(name: string): Promise<unknown> {
+  await new Promise((r) => setTimeout(r, 150));
+  const s = { ...state, now: now() };
+  switch (name) {
+    case 'get_state':
+      return s;
+    case 'mail_list':
+      return mails;
+    case 'gacha_pull':
+      return {
+        state: s,
+        results: ['c03', 'c01', 'c05', 'c07', 'c02', 'c04', 'c01', 'c06', 'c03', 'c02'].map((id, i) => ({
+          character_id: id,
+          rarity: id === 'c07' ? 'SSR' : id === 'c05' || id === 'c06' ? 'SR' : 'R',
+          is_new: i % 3 === 0,
+        })),
+      };
+    case 'stage_start':
+      return { state: s, run_id: 1 };
+    case 'stage_finish':
+      return { state: s, won: true, stars: 2, reward: { gems: 170, credits: 450, items: { exp_s: 2 } } };
+    default:
+      return { state: s, rewards: [{ gems: 30 }], reward: { gems: 100 }, day: 4, level: 13, breakthrough: 2 };
+  }
+}

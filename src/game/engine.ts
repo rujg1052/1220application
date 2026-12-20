@@ -102,7 +102,7 @@ export function createBattle(hero: CharacterDef, stage: StageDef): BattleState {
         py = y + 0.5;
       } else if (ch === 's' || ch === 'b' || ch === 'k' || ch === 'K') {
         const st = MONSTER_STATS[ch];
-        const m = ch === 'K' ? 1 : mul;
+        const m = ch === 'K' ? Math.max(1, mul * 0.55) : mul; // 보스는 배율을 덜 받음
         const hp = Math.round(st.hp * m);
         monsters.push({
           id: nextId++,

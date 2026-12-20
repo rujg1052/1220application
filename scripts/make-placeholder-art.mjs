@@ -310,3 +310,57 @@ for (let y = 2; y < 22; y++)
 for (let y = 6; y < 28; y++)
   for (let x = 4; x < 28; x++) if ((x - 16) ** 2 / 1.4 + (y - 18) ** 2 < 100) tiles.px(224 + x, y, y < 14 ? '#a9adb8' : noise(x, y, 3) < 0.3 ? '#6f7380' : '#8a8f9c');
 tiles.save('art/tiles.png');
+
+// ---------- 전용 무기 아이콘 (64x64) ----------
+for (const [id, c] of Object.entries(HEROES)) {
+  const cv = new Canvas(64, 64);
+  // 배경 원
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 64; x++) {
+      const d = Math.hypot(x - 31.5, y - 31.5);
+      if (d < 30) cv.px(x, y, d > 27 ? shade(c.accent, 0.6) : d < 18 ? '#3a3f5c' : '#2b2f47');
+    }
+  // 대각선으로 놓인 무기 (아래 왼쪽 → 위 오른쪽)
+  const diag = (from, to, w, color) => {
+    for (let t = from; t <= to; t++)
+      for (let k = -w; k <= w; k++) cv.rect(t + k, 63 - t, 2, 2, color);
+  };
+  if (c.weapon === 'sword') {
+    diag(14, 20, 1, '#8a5a2b');
+    cv.rect(17, 40, 10, 3, c.accent);
+    diag(22, 50, 1, '#e5e9f0');
+  } else if (c.weapon === 'spear') {
+    diag(10, 46, 0, '#6b4423');
+    diag(46, 54, 2, '#e5e9f0');
+    cv.rect(42, 18, 6, 4, c.accent);
+  } else if (c.weapon === 'staff') {
+    diag(12, 44, 0, '#8a5a2b');
+    for (let y = 0; y < 64; y++)
+      for (let x = 0; x < 64; x++) if (Math.hypot(x - 48, y - 15) < 7) cv.px(x, y, c.accent);
+    cv.rect(45, 12, 3, 3, '#ffffff');
+  } else if (c.weapon === 'bow') {
+    for (let a = -1.2; a <= 1.2; a += 0.02) {
+      const x = Math.round(26 + Math.cos(a) * 22);
+      const y = Math.round(32 + Math.sin(a) * 22);
+      cv.rect(x, y, 3, 3, '#7a4e22');
+    }
+    cv.rect(33, 13, 1, 39, '#e8e8e8');
+    cv.rect(14, 31, 30, 2, '#cfd6e0');
+    cv.rect(44, 29, 5, 6, c.accent);
+  } else if (c.weapon === 'shield') {
+    for (let y = 14; y < 52; y++)
+      for (let x = 16; x < 48; x++) {
+        const inside = y < 36 || Math.abs(x - 31.5) < (52 - y) * 0.95;
+        if (inside) cv.px(x, y, x < 19 || x > 44 || y < 17 ? '#5d6270' : '#8a8f99');
+      }
+    cv.rect(28, 20, 8, 22, c.accent);
+    cv.rect(21, 27, 22, 7, c.accent);
+  }
+  // 특수 무기: 장식만 바꿈
+  if (id === 'c08') {
+    cv.rect(24, 20, 16, 12, '#f1c40f');
+    cv.rect(28, 32, 8, 10, '#f1c40f');
+    cv.rect(22, 42, 20, 4, '#f1c40f');
+  }
+  cv.save(`art/weapons/${id}.png`);
+}
