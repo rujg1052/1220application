@@ -50,6 +50,8 @@ export type ServerState = {
     stamina_at: string;
     att_count: number;
     att_claimed_today: boolean;
+    /** 첫 진입 흐름 단계: 0 오프닝 → 1 전투 → 2 우편 → 3 첫 모집 → 4 마무리 → 99 끝 */
+    tutorial: number;
   };
   attendance_rewards: Reward[];
   items: Record<string, number>;

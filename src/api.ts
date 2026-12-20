@@ -64,7 +64,7 @@ function friendly(message: string): string {
 }
 
 async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-  if (useMock) return (await mockRpc(name)) as T;
+  if (useMock) return (await mockRpc(name, args)) as T;
   const { data, error } = await supabase().rpc(name, args);
   if (error) throw new Error(friendly(error.message));
   return data as T;
@@ -112,6 +112,8 @@ export const api = {
   weapon: (char: string) => rpc<WithState & { weapon_level: number }>('weapon_enhance', { p_char: char }),
   missionClaim: (id: string | null) => rpc<WithState & { rewards: Reward[] }>('mission_claim', { p_id: id }),
   mailList: () => rpc<Mail[]>('mail_list'),
+  tutorialAdvance: (from: number) => rpc<WithState>('tutorial_advance', { p_from: from }),
+  tutorialGacha: () => rpc<WithState & { results: PullResult[] }>('tutorial_gacha'),
   mailClaim: (id: number | null) =>
     rpc<WithState & { rewards: Reward[]; mails: Mail[] }>('mail_claim', { p_id: id }),
 };

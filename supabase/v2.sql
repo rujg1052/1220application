@@ -10,6 +10,20 @@ alter table public.profiles add column if not exists stamina_at timestamptz not 
 alter table public.profiles add column if not exists att_count integer not null default 0;
 alter table public.profiles add column if not exists att_last date;
 
+-- 첫 진입 흐름(튜토리얼) 단계: 0 오프닝 → 1 튜토리얼 전투 → 2 우편 → 3 첫 모집 → 4 마무리 → 99 끝
+-- 이미 캐릭터가 있는 기존 플레이어는 처음 한 번 '끝'으로 처리
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'profiles' and column_name = 'tutorial'
+  ) then
+    alter table public.profiles add column tutorial integer not null default 0;
+    update public.profiles p set tutorial = 99
+     where exists (select 1 from public.user_characters uc where uc.user_id = p.id);
+  end if;
+end $$;
+
 -- 중복 캐릭터는 돌파 재료(shards)로: 처음 한 번만 기존 중복 수를 옮김
 do $$
 begin
@@ -297,7 +311,8 @@ begin
       'stamina_sec', 180,
       'stamina_at', p.stamina_at,
       'att_count', p.att_count,
-      'att_claimed_today', p.att_last is not null and p.att_last >= v_today
+      'att_claimed_today', p.att_last is not null and p.att_last >= v_today,
+      'tutorial', p.tutorial
     ),
     'attendance_rewards', public._att_rewards(),
     'items', coalesce((
@@ -538,6 +553,57 @@ begin
   return jsonb_build_object('results', v_results, 'state', public.get_state());
 end $$;
 
+-- 튜토리얼 다음 단계로 (보상이 없는 단계만: 0 오프닝, 1 전투, 2 우편, 4 마무리)
+create or replace function public.tutorial_advance(p_from integer)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  v_next integer;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  v_next := case p_from when 0 then 1 when 1 then 2 when 2 then 3 when 4 then 99 end;
+  if v_next is null then raise exception 'invalid step'; end if;
+  insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
+  update public.profiles set tutorial = v_next where id = v_uid and tutorial = p_from;
+  return jsonb_build_object('state', public.get_state());
+end $$;
+
+-- 튜토리얼 첫 모집: 무료 10회, SSR 1명 보장. 한 번만
+create or replace function public.tutorial_gacha()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  v_roll double precision;
+  v_rarity text;
+  v_char text;
+  v_has_ssr boolean := false;
+  v_new boolean;
+  v_results jsonb := '[]'::jsonb;
+  i integer;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  update public.profiles set tutorial = 4 where id = v_uid and tutorial = 3;
+  if not found then raise exception 'tutorial done'; end if;
+
+  for i in 1..10 loop
+    v_roll := random();
+    if v_roll < 0.03 then v_rarity := 'SSR';
+    elsif v_roll < 0.20 then v_rarity := 'SR';
+    else v_rarity := 'R';
+    end if;
+    if i = 10 and not v_has_ssr then v_rarity := 'SSR'; end if;
+    if v_rarity = 'SSR' then v_has_ssr := true; end if;
+    select c.id into v_char from public.characters c where c.rarity = v_rarity order by random() limit 1;
+    v_new := public._give_character(v_uid, v_char);
+    insert into public.pull_log (user_id, character_id, rarity) values (v_uid, v_char, v_rarity);
+    v_results := v_results || jsonb_build_array(
+      jsonb_build_object('character_id', v_char, 'rarity', v_rarity, 'is_new', v_new)
+    );
+  end loop;
+
+  return jsonb_build_object('results', v_results, 'state', public.get_state());
+end $$;
+
 -- 천장 교환: 모집 포인트 200 → 픽업 캐릭터(상시 배너는 원하는 SSR)
 create or replace function public.gacha_exchange(p_banner text, p_char text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -752,6 +818,10 @@ revoke all on function public.weapon_enhance(text) from public, anon;
 revoke all on function public.mission_claim(text) from public, anon;
 revoke all on function public.mail_list() from public, anon;
 revoke all on function public.mail_claim(bigint) from public, anon;
+revoke all on function public.tutorial_advance(integer) from public, anon;
+revoke all on function public.tutorial_gacha() from public, anon;
+grant execute on function public.tutorial_advance(integer) to authenticated;
+grant execute on function public.tutorial_gacha() to authenticated;
 grant execute on function public.get_state() to authenticated;
 grant execute on function public.claim_attendance() to authenticated;
 grant execute on function public.stage_start(integer) to authenticated;

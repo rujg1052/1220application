@@ -11,6 +11,7 @@ import { Portrait } from '../game/Portrait';
 import { Button, C, Currency, Dot } from '../ui';
 import AppUpdateBanner from '../AppUpdateBanner';
 import AttendancePopup from './AttendancePopup';
+import TutorialFlow from './TutorialFlow';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
@@ -61,7 +62,8 @@ export default function HomeScreen({ navigation }: Props) {
 
   // 오늘 출석 안 했으면 처음 한 번 자동으로 띄움
   useEffect(() => {
-    if (state && !state.profile.att_claimed_today && !autoOpened.current) {
+    const inTutorial = (state?.profile.tutorial ?? 99) < 99;
+    if (state && !inTutorial && !state.profile.att_claimed_today && !autoOpened.current) {
       autoOpened.current = true;
       setAttOpen(true);
     }
@@ -87,6 +89,9 @@ export default function HomeScreen({ navigation }: Props) {
       </SafeAreaView>
     );
   }
+
+  // 처음 시작한 플레이어는 스토리·튜토리얼부터
+  if ((state.profile.tutorial ?? 99) < 99) return <TutorialFlow />;
 
   const hero = selectedId ? CHARACTER_BY_ID[selectedId] : null;
   const ho = selectedId ? owned[selectedId] : undefined;

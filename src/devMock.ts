@@ -6,6 +6,8 @@ export const useMock =
   Platform.OS === 'web' && typeof location !== 'undefined' && location.search.includes('mock');
 
 const now = () => new Date().toISOString();
+// 주소에 &tut 를 붙이면 처음 시작(튜토리얼)부터 미리보기
+const tut = useMock && location.search.includes('tut');
 
 const state: ServerState = {
   now: now(),
@@ -18,6 +20,7 @@ const state: ServerState = {
     stamina_at: new Date(Date.now() - 70_000).toISOString(),
     att_count: 3,
     att_claimed_today: false,
+    tutorial: tut ? 0 : 99,
   },
   attendance_rewards: [
     { gems: 100 },
@@ -29,7 +32,7 @@ const state: ServerState = {
     { gems: 500 },
   ],
   items: { exp_s: 23, exp_m: 6, wmat: 4 },
-  characters: [
+  characters: tut ? [] : [
     { id: 'c01', count: 3, level: 12, exp: 120, breakthrough: 1, shards: 1, weapon_level: 0 },
     { id: 'c02', count: 1, level: 5, exp: 0, breakthrough: 0, shards: 0, weapon_level: 0 },
     { id: 'c05', count: 2, level: 20, exp: 300, breakthrough: 0, shards: 1, weapon_level: 0 },
@@ -64,10 +67,38 @@ const mails: Mail[] = [
   },
 ];
 
-export async function mockRpc(name: string): Promise<unknown> {
+export async function mockRpc(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 150));
-  const s = { ...state, now: now() };
+  const snap = () => JSON.parse(JSON.stringify({ ...state, now: now() })) as ServerState;
+  const s = snap();
   switch (name) {
+    case 'tutorial_advance': {
+      const from = Number(args.p_from);
+      const next: Record<number, number> = { 0: 1, 1: 2, 2: 3, 4: 99 };
+      if (state.profile.tutorial === from && next[from] !== undefined) state.profile.tutorial = next[from];
+      return { state: snap() };
+    }
+    case 'tutorial_gacha': {
+      const ids = ['c02', 'c01', 'c03', 'c05', 'c04', 'c02', 'c06', 'c03', 'c01', 'c08'];
+      const rar = (id: string) => (id === 'c07' || id === 'c08' ? 'SSR' : id === 'c05' || id === 'c06' ? 'SR' : 'R');
+      const results = ids.map((id) => {
+        const has = state.characters.find((c) => c.id === id);
+        if (has) { has.count++; has.shards++; }
+        else state.characters.push({ id, count: 1, level: 1, exp: 0, breakthrough: 0, shards: 0, weapon_level: 0 });
+        return { character_id: id, rarity: rar(id), is_new: !has };
+      });
+      state.profile.tutorial = 4;
+      return { state: snap(), results };
+    }
+    case 'mail_claim': {
+      if (mails.some((m) => !m.claimed)) {
+        mails.forEach((m) => (m.claimed = true));
+        state.profile.gems += 3000;
+        state.profile.credits += 20000;
+        state.mail_unread = 0;
+      }
+      return { state: snap(), mails, rewards: [{ gems: 3000, credits: 20000, items: { exp_m: 10, wmat: 5 } }] };
+    }
     case 'get_state':
       return s;
     case 'mail_list':
