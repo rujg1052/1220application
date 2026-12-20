@@ -27,6 +27,15 @@
     },
     "plugins": [
       "expo-updates"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a1ae21e0-ca00-4e09-ba0d-e9af9c98eb45"
+      }
+    },
+    "owner": "apple-ringo",
+    "updates": {
+      "url": "https://u.expo.dev/a1ae21e0-ca00-4e09-ba0d-e9af9c98eb45"
+    }
   }
 }
