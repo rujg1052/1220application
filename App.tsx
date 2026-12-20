@@ -1,36 +1,50 @@
 import React from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer } from '@react-navigation/native';
+import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import NoteListScreen from './src/screens/NoteListScreen';
-import NoteEditScreen from './src/screens/NoteEditScreen';
+import { GameProvider } from './src/game/GameContext';
+import HomeScreen from './src/screens/HomeScreen';
+import GachaScreen from './src/screens/GachaScreen';
+import CollectionScreen from './src/screens/CollectionScreen';
+import AdventureScreen from './src/screens/AdventureScreen';
+import BattleScreen from './src/screens/BattleScreen';
+import { C } from './src/ui';
 
 export type RootStackParamList = {
-  NoteList: undefined;
-  NoteEdit: { id?: string } | undefined;
+  Home: undefined;
+  Gacha: undefined;
+  Collection: undefined;
+  Adventure: undefined;
+  Battle: { stageId: number };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+const theme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: C.bg, card: C.panel, text: C.text, primary: C.primary },
+};
+
 export default function App() {
   return (
     <SafeAreaProvider>
-      <NavigationContainer>
-        <StatusBar style="dark" />
-        <Stack.Navigator initialRouteName="NoteList">
-          <Stack.Screen
-            name="NoteList"
-            component={NoteListScreen}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="NoteEdit"
-            component={NoteEditScreen}
-            options={{ title: '', headerBackTitle: '목록' }}
-          />
-        </Stack.Navigator>
-      </NavigationContainer>
+      <GameProvider>
+        <NavigationContainer theme={theme}>
+          <StatusBar style="light" />
+          <Stack.Navigator initialRouteName="Home" screenOptions={{ headerBackTitle: '뒤로' }}>
+            <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="Gacha" component={GachaScreen} options={{ title: '소환' }} />
+            <Stack.Screen name="Collection" component={CollectionScreen} options={{ title: '보관함' }} />
+            <Stack.Screen name="Adventure" component={AdventureScreen} options={{ title: '모험' }} />
+            <Stack.Screen
+              name="Battle"
+              component={BattleScreen}
+              options={{ title: '전투', gestureEnabled: false }}
+            />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </GameProvider>
     </SafeAreaProvider>
   );
 }
