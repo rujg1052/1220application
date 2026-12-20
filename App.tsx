@@ -10,6 +10,7 @@ import CollectionScreen from './src/screens/CollectionScreen';
 import AdventureScreen from './src/screens/AdventureScreen';
 import BattleScreen from './src/screens/BattleScreen';
 import { C } from './src/ui';
+import { UpdateGate } from './src/UpdateGate';
 
 export type RootStackParamList = {
   Home: undefined;
@@ -29,6 +30,7 @@ const theme = {
 export default function App() {
   return (
     <SafeAreaProvider>
+      <UpdateGate>
       <GameProvider>
         <NavigationContainer theme={theme}>
           <StatusBar style="light" />
@@ -45,6 +47,7 @@ export default function App() {
           </Stack.Navigator>
         </NavigationContainer>
       </GameProvider>
+      </UpdateGate>
     </SafeAreaProvider>
   );
 }
