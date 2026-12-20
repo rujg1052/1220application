@@ -25,7 +25,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -38,7 +38,14 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Publish update
-        run: eas update --channel preview --environment preview --platform android --message "$COMMIT_MSG" --non-interactive
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! eas update --channel preview --environment preview --platform android --message "$COMMIT_MSG" --non-interactive 2>&1 | tee update.log; then
+            # 실패 원인을 Actions 화면의 Annotations에 남김
+            tail -n 10 update.log | sed 's/\x1b\[[0-9;]*m//g' | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           COMMIT_MSG: ${{ github.event.head_commit.message || 'manual deploy' }}
