@@ -1,6 +1,7 @@
-# main에 push하면:
-#  - JS/이미지만 바뀐 경우 → EAS Update(OTA)로 설치된 앱에 바로 배포
-#  - 네이티브(라이브러리·app.json 네이티브 설정)가 바뀐 경우 → EAS Build로 새 APK 빌드
+# main에 push하면 EAS Update로 설치된 앱(preview 채널)에 새 JS 번들을 보냅니다.
+# runtimeVersion이 fingerprint라서, 네이티브(라이브러리·app.json 네이티브 설정)가 바뀐 업데이트는
+# 기존 APK에 적용되지 않습니다. 그때는 직접 새 빌드를 만듭니다:
+#   npx eas-cli build -p android --profile preview
 name: Deploy to phone
 
 on:
@@ -13,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  update:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -36,17 +37,8 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Check Expo login
-        run: eas whoami
+      - name: Publish update
+        run: eas update --channel preview --environment preview --platform android --message "$COMMIT_MSG" --non-interactive
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Update or build (fingerprint)
-        uses: expo/expo-github-action/continuous-deploy-fingerprint@main
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        with:
-          profile: preview
-          branch: preview
-          environment: preview
-          platform: android
+          COMMIT_MSG: ${{ github.event.head_commit.message || 'manual deploy' }}
