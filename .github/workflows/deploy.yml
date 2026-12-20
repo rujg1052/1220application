@@ -1,12 +1,16 @@
-# main에 push하면 EAS Update로 설치된 앱(preview 채널)에 새 JS 번들을 보냅니다.
+# push하면 EAS Update로 설치된 앱에 새 JS 번들을 보냅니다.
+#   dev 브랜치  → dev 채널     → 시험용 앱 "아르투아 dev"
+#   main 브랜치 → preview 채널 → 실제 앱 "아르투아"
+# dev에서 확인한 뒤 dev를 main에 합쳐(merge) push하면 실제 앱에 나갑니다.
 # runtimeVersion이 fingerprint라서, 네이티브(라이브러리·app.json 네이티브 설정)가 바뀐 업데이트는
-# 기존 APK에 적용되지 않습니다. 그때는 직접 새 빌드를 만듭니다:
-#   npx eas-cli build -p android --profile preview
+# 기존 APK에 적용되지 않습니다. 그때는 새 빌드를 만들고 npm run release로 앱 안 설치 배너를 띄웁니다:
+#   npx eas-cli build -p android --profile dev      (시험용)
+#   npx eas-cli build -p android --profile preview  (실제)
 name: Deploy to phone
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 concurrency:
@@ -54,7 +58,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          if ! eas update --channel preview --environment preview --platform android --message "$COMMIT_MSG" --non-interactive 2>&1 | tee update.log; then
+          if ! eas update --channel "$CHANNEL" --environment preview --platform android --message "$COMMIT_MSG" --non-interactive 2>&1 | tee update.log; then
             # 실패 원인을 Actions 화면의 Annotations에 남김
             tail -n 10 update.log | sed 's/\x1b\[[0-9;]*m//g' | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
@@ -62,3 +66,6 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           COMMIT_MSG: ${{ github.event.head_commit.message || 'manual deploy' }}
+          CHANNEL: ${{ github.ref_name == 'dev' && 'dev' || 'preview' }}
+          # 시험용 앱은 설정이 달라(app.config.js) 같은 값으로 runtimeVersion을 계산해야 함
+          APP_VARIANT: ${{ github.ref_name == 'dev' && 'dev' || '' }}

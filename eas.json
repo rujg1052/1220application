@@ -10,6 +10,16 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "dev": {
+      "distribution": "internal",
+      "channel": "dev",
+      "env": {
+        "APP_VARIANT": "dev"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
   }
 }

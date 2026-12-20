@@ -9,7 +9,9 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { C } from './ui';
 
-const RELEASE_URL = 'https://raw.githubusercontent.com/rujg1052/1220application/main/release.json';
+// 시험용 앱(dev 채널로 빌드)은 dev 브랜치, 실제 앱은 main 브랜치의 release.json을 봄
+const IS_DEV_APP = Updates.channel === 'dev';
+const RELEASE_URL = `https://raw.githubusercontent.com/rujg1052/1220application/${IS_DEV_APP ? 'dev' : 'main'}/release.json`;
 
 type Release = { runtimeVersion: string; apkUrl: string; notes?: string };
 type Phase =
