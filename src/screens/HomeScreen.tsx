@@ -8,6 +8,7 @@ import { useGame } from '../game/GameContext';
 import { CHARACTER_BY_ID, CHARACTERS } from '../game/characters';
 import { Portrait } from '../game/Portrait';
 import { Button, C, GemBadge } from '../ui';
+import AppUpdateBanner from '../AppUpdateBanner';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
@@ -33,6 +34,7 @@ export default function HomeScreen({ navigation }: Props) {
           </Text>
           <Text style={styles.version}>{versionLabel()}</Text>
         </View>
+        <AppUpdateBanner />
       </SafeAreaView>
     );
   }
@@ -44,6 +46,7 @@ export default function HomeScreen({ navigation }: Props) {
           <ActivityIndicator color={C.primary} size="large" />
           <Text style={styles.message}>서버에 접속하는 중…</Text>
         </View>
+        <AppUpdateBanner />
       </SafeAreaView>
     );
   }
@@ -56,6 +59,7 @@ export default function HomeScreen({ navigation }: Props) {
           <Text style={styles.message}>{error}</Text>
           <Button label="다시 시도" onPress={refresh} />
         </View>
+        <AppUpdateBanner />
       </SafeAreaView>
     );
   }
@@ -100,6 +104,7 @@ export default function HomeScreen({ navigation }: Props) {
           onPress={() => navigation.navigate('Adventure')}
         />
       </View>
+      <AppUpdateBanner />
     </SafeAreaView>
   );
 }
