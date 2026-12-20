@@ -27,7 +27,7 @@ export default function HomeScreen({ navigation }: Props) {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.center}>
-          <Text style={styles.title}>별조각 모험</Text>
+          <Text style={styles.title}>아르투아</Text>
           <Text style={styles.message}>
             게임 서버가 아직 연결되지 않았어요.{'\n'}서버(Supabase)를 만든 뒤 업데이트로 연결됩니다.
           </Text>
@@ -64,7 +64,7 @@ export default function HomeScreen({ navigation }: Props) {
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>별조각 모험</Text>
+          <Text style={styles.title}>아르투아</Text>
           <Text style={styles.version}>{versionLabel()}</Text>
         </View>
         <GemBadge gems={gems} />

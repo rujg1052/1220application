@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "메모장",
+    "name": "아르투아",
     "slug": "memo-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true
     },
