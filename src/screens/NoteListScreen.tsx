@@ -11,6 +11,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Updates from 'expo-updates';
 import { Note } from '../types/note';
 import { getNotes, deleteNote } from '../storage/notesStorage';
 import type { RootStackParamList } from '../../App';
@@ -62,6 +63,11 @@ export default function NoteListScreen({ navigation }: Props) {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>메모</Text>
+        <Text style={styles.versionText}>
+          {Updates.isEmbeddedLaunch || !Updates.createdAt
+            ? '설치 버전'
+            : `업데이트 ${formatDate(Updates.createdAt.getTime())}`}
+        </Text>
       </View>
 
       <View style={styles.searchWrap}>
@@ -130,6 +136,11 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700',
     color: '#1c1c1e',
+  },
+  versionText: {
+    fontSize: 12,
+    color: '#a0a0a5',
+    marginTop: 2,
   },
   searchWrap: {
     paddingHorizontal: 16,
