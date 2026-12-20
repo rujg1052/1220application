@@ -37,6 +37,16 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
+      - name: Check Expo token
+        shell: bash
+        run: |
+          # 토큰 값은 출력하지 않고 길이와 로그인 결과만 남김
+          echo "::notice::EXPO_TOKEN length=${#EXPO_TOKEN}"
+          who=$(eas whoami 2>&1 | head -n 1 | sed 's/\x1b\[[0-9;]*m//g')
+          echo "::notice::eas whoami: $who"
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
       - name: Publish update
         shell: bash
         run: |
