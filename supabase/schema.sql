@@ -35,6 +35,11 @@ create table if not exists public.pull_log (
   created_at timestamptz not null default now()
 );
 
+-- 앱(anon/authenticated)에 읽기 권한만 부여 (새 프로젝트는 자동으로 주지 않음)
+grant usage on schema public to anon, authenticated;
+grant select on public.characters to anon, authenticated;
+grant select on public.profiles, public.user_characters, public.pull_log to authenticated;
+
 -- RLS: 읽기만 허용, 쓰기 정책은 두지 않음
 alter table public.characters enable row level security;
 alter table public.profiles enable row level security;
