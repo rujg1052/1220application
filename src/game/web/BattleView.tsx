@@ -121,14 +121,15 @@ class BattleScene extends Phaser.Scene {
       this.monsterSprites.set(m.id, { sprite, shadow, bar, lastHp: m.hp, dead: false });
     }
 
-    // 카메라: 지도 안에서 주인공을 따라감, 화면 가로에 9칸 정도가 보이게
+    // 카메라: 주인공을 따라감, 화면 가로에 9칸 정도가 보이게
+    // 주인공이 항상 화면 한가운데: 지도 끝에서도 멈추지 않음(지도 밖은 벽으로 채워 둠)
     const cam = this.cameras.main;
-    cam.setBounds(0, 0, this.s.cols * T, this.s.rows * T);
+    cam.setBackgroundColor('#1d1a26');
     cam.setRoundPixels(true);
     const fit = () => cam.setZoom(Math.max(1, Math.min(this.scale.width / (9.5 * T), this.scale.height / (11 * T))));
     fit();
     this.scale.on('resize', fit);
-    cam.startFollow(this.heroSprite, true, 0.12, 0.12);
+    cam.startFollow(this.heroSprite, true, 1, 1);
     cam.fadeIn(350, 0, 0, 0);
 
     this.scene.launch('ui', { shared: this.shared });
@@ -140,8 +141,9 @@ class BattleScene extends Phaser.Scene {
     const rows = stage.map.length;
     const cols = stage.map[0].length;
     const at = (x: number, y: number) => (y < 0 || y >= rows || x < 0 || x >= cols ? '#' : stage.map[y][x]);
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
+    const M = 8; // 지도 밖 여백(벽)
+    for (let y = -M; y < rows + M; y++) {
+      for (let x = -M; x < cols + M; x++) {
         const ch = at(x, y);
         const px = x * T + T / 2;
         const py = y * T + T / 2;
