@@ -1,19 +1,25 @@
+// 캐릭터: 대기실 장면에 고른 캐릭터가 크게 서 있고, 아래 가장자리에 보유 캐릭터 얼굴이 줄지어 있음.
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
 import { useGame } from '../game/GameContext';
-import { CHARACTERS, RARITY_COLOR } from '../game/characters';
+import { CHARACTER_BY_ID, CHARACTERS, RARITY_COLOR } from '../game/characters';
 import { MAX_BT, power } from '../game/economy';
 import { Portrait } from '../game/Portrait';
-import { C, Dot } from '../ui';
+import { C, Dot, Stars } from '../ui';
+import { Chip, Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Collection'>;
 type Sort = 'power' | 'rarity' | 'level';
 
 export default function CollectionScreen({ navigation }: Props) {
-  const { owned, selectedId } = useGame();
+  const { owned, selectedId, select } = useGame();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [sort, setSort] = useState<Sort>('power');
+  const [viewId, setViewId] = useState<string | null>(selectedId);
 
   const list = useMemo(() => {
     const rank = { SSR: 3, SR: 2, R: 1 };
@@ -28,92 +34,103 @@ export default function CollectionScreen({ navigation }: Props) {
   }, [owned, sort]);
 
   const count = Object.keys(owned).length;
+  const c = viewId ? CHARACTER_BY_ID[viewId] : list[0];
+  const o = c ? owned[c.id] : undefined;
+  const thumb = 58;
+  const stripH = thumb + 64;
 
   return (
-    <View style={styles.root}>
-      <View style={styles.head}>
-        <Text style={styles.count}>
-          보유 {count}/{CHARACTERS.length}
-        </Text>
-        <View style={{ flex: 1 }} />
-        {(['power', 'rarity', 'level'] as Sort[]).map((s) => (
-          <Pressable key={s} onPress={() => setSort(s)} style={[styles.sort, sort === s && styles.sortOn]}>
-            <Text style={[styles.sortText, sort === s && { color: '#1b1d2b' }]}>
-              {s === 'power' ? '전투력' : s === 'rarity' ? '등급' : '레벨'}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      <ScrollView contentContainerStyle={styles.grid}>
-        {list.map((c) => {
-          const o = owned[c.id];
-          // 돌파할 수 있으면 빨간 점
-          const canBt = !!o && o.shards > 0 && o.breakthrough < MAX_BT[c.rarity];
-          return (
-            <Pressable
-              key={c.id}
-              disabled={!o}
-              onPress={() => navigation.navigate('CharacterDetail', { id: c.id })}
-              style={[styles.card, { borderColor: o ? RARITY_COLOR[c.rarity] : C.border }]}
-            >
-              <Portrait id={c.id} size={92} locked={!o} />
-              <Text style={[styles.rarity, { color: RARITY_COLOR[c.rarity] }]}>{c.rarity}</Text>
-              <Text style={styles.name} numberOfLines={1}>
-                {o ? c.name : '???'}
+    <Scene bg="roster">
+      {c && (
+        <View style={[styles.stand, { bottom: stripH + insets.bottom + height * 0.04 }]} pointerEvents="none">
+          <Standing key={c.id} id={c.id} height={height * 0.52} maxWidth={width * 0.62} dark={!o} />
+        </View>
+      )}
+
+      <TopBar title="캐릭터" sub={`보유 ${count}/${CHARACTERS.length}`} only={['credits', 'gems']} />
+
+      {/* 오른쪽 위: 고른 캐릭터 정보 (칸 없이 글자만) */}
+      {c && (
+        <View style={[styles.info, { top: insets.top + 56 }]}>
+          <Text style={[styles.rarity, { color: RARITY_COLOR[c.rarity] }]}>{c.rarity}</Text>
+          <Text style={styles.name}>{o ? c.name : '???'}</Text>
+          {o ? (
+            <>
+              <Stars n={o.breakthrough} max={MAX_BT[c.rarity]} size={14} style={shadow} />
+              <Text style={styles.meta}>Lv.{o.level}</Text>
+              <Text style={styles.power}>전투력 {power(c, o).toLocaleString()}</Text>
+              <Text style={styles.skill}>
+                {c.skillName} · <Text style={styles.meta}>{c.skillDesc}</Text>
               </Text>
-              {o ? (
-                <>
-                  <Text style={styles.meta}>
-                    Lv.{o.level} · {o.breakthrough}/{MAX_BT[c.rarity]}돌파
-                  </Text>
-                  <Text style={styles.power}>{power(c, o).toLocaleString()}</Text>
-                </>
-              ) : (
-                <Text style={styles.meta}>미보유</Text>
-              )}
-              {selectedId === c.id && (
-                <View style={styles.leader}>
-                  <Text style={styles.leaderText}>출전</Text>
-                </View>
-              )}
-              <Dot show={canBt} style={{ top: 4, right: 4 }} />
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
+              <View style={styles.actions}>
+                <SceneButton small label="육성" onPress={() => navigation.navigate('CharacterDetail', { id: c.id })} />
+                <SceneButton
+                  small
+                  label={selectedId === c.id ? '대표 캐릭터' : '대표로 정하기'}
+                  color="#8fb3ff"
+                  disabled={selectedId === c.id}
+                  onPress={() => select(c.id)}
+                />
+              </View>
+            </>
+          ) : (
+            <Text style={styles.meta}>아직 만나지 못했어요. 모집에서 만날 수 있어요.</Text>
+          )}
+        </View>
+      )}
+
+      {/* 아래 가장자리: 캐릭터 줄 */}
+      <Shade side="bottom" height={stripH + insets.bottom + 60} />
+      <View style={[styles.strip, { paddingBottom: insets.bottom + 10 }]}>
+        <View style={styles.sorts}>
+          {(['power', 'rarity', 'level'] as Sort[]).map((s) => (
+            <Chip key={s} label={s === 'power' ? '전투력순' : s === 'rarity' ? '등급순' : '레벨순'} on={sort === s} onPress={() => setSort(s)} />
+          ))}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbs}>
+          {list.map((ch) => {
+            const oc = owned[ch.id];
+            const canBt = !!oc && oc.shards > 0 && oc.breakthrough < MAX_BT[ch.rarity];
+            const on = c?.id === ch.id;
+            return (
+              <Pressable
+                key={ch.id}
+                onPress={() => setViewId(ch.id)}
+                onLongPress={() => oc && navigation.navigate('CharacterDetail', { id: ch.id })}
+                style={[styles.thumb, { borderColor: on ? '#fff' : oc ? RARITY_COLOR[ch.rarity] : '#ffffff30' }, on && styles.thumbOn]}
+              >
+                <Portrait id={ch.id} size={thumb} locked={!oc} />
+                <Text style={styles.thumbLv}>{oc ? `Lv.${oc.level}` : '미보유'}</Text>
+                {selectedId === ch.id && (
+                  <View style={styles.leader}>
+                    <Text style={styles.leaderText}>대표</Text>
+                  </View>
+                )}
+                <Dot show={canBt} style={{ top: -3, right: -3 }} />
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+    </Scene>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 12 },
-  count: { color: C.text, fontWeight: '900' },
-  sort: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, backgroundColor: C.panel },
-  sortOn: { backgroundColor: C.primary },
-  sortText: { color: C.sub, fontWeight: '800', fontSize: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 12, paddingBottom: 24 },
-  card: {
-    width: '31%',
-    alignItems: 'center',
-    backgroundColor: C.panel,
-    borderRadius: 12,
-    borderWidth: 2,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-  },
-  rarity: { fontWeight: '900', fontSize: 11, marginTop: 4 },
-  name: { color: C.text, fontWeight: '800', fontSize: 12 },
-  meta: { color: C.sub, fontSize: 10, marginTop: 2 },
-  power: { color: C.primary, fontSize: 12, fontWeight: '900' },
-  leader: {
-    position: 'absolute',
-    top: 6,
-    left: 6,
-    backgroundColor: C.primary,
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-  },
-  leaderText: { color: '#1b1d2b', fontWeight: '900', fontSize: 10 },
+  stand: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  info: { position: 'absolute', right: 14, left: '42%', alignItems: 'flex-end', gap: 2 },
+  rarity: { fontWeight: '900', fontSize: 13, ...shadow },
+  name: { color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'right', ...shadow },
+  meta: { color: '#e0def0', fontSize: 12, fontWeight: '700', textAlign: 'right', ...shadow },
+  power: { color: C.primary, fontSize: 15, fontWeight: '900', ...shadow },
+  skill: { color: '#d7b8ff', fontSize: 12, fontWeight: '900', textAlign: 'right', marginTop: 4, ...shadow },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  strip: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 8 },
+  sorts: { flexDirection: 'row', gap: 6, paddingHorizontal: 12 },
+  thumbs: { gap: 8, paddingHorizontal: 12, paddingTop: 4 },
+  thumb: { alignItems: 'center', borderWidth: 2, borderRadius: 8, padding: 2, backgroundColor: '#0b0a12aa' },
+  thumbOn: { transform: [{ translateY: -4 }] },
+  thumbLv: { color: '#fff', fontSize: 10, fontWeight: '900', marginTop: 1, ...shadow },
+  leader: { position: 'absolute', top: 2, left: 2, backgroundColor: C.primary, borderRadius: 3, paddingHorizontal: 3 },
+  leaderText: { color: '#1b1d2b', fontWeight: '900', fontSize: 9 },
 });

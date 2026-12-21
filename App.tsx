@@ -40,19 +40,19 @@ export default function App() {
       <GameProvider>
         <NavigationContainer theme={theme}>
           <StatusBar style="light" />
-          <Stack.Navigator initialRouteName="Home" screenOptions={{ headerBackTitle: '뒤로' }}>
-            <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="Gacha" component={GachaScreen} options={{ title: '모집' }} />
-            <Stack.Screen name="Collection" component={CollectionScreen} options={{ title: '캐릭터' }} />
-            <Stack.Screen name="Adventure" component={AdventureScreen} options={{ title: '모험' }} />
-            <Stack.Screen name="CharacterDetail" component={CharacterDetailScreen} options={{ title: '캐릭터 정보' }} />
-            <Stack.Screen name="Missions" component={MissionsScreen} options={{ title: '임무' }} />
-            <Stack.Screen name="Mail" component={MailScreen} options={{ title: '우편함' }} />
-            <Stack.Screen
-              name="Battle"
-              component={BattleScreen}
-              options={{ headerShown: false, gestureEnabled: false }}
-            />
+          <Stack.Navigator
+            initialRouteName="Home"
+            // 모든 화면이 한 장면: 위쪽 머리줄 없이, 각 화면이 배경·뒤로 버튼을 직접 그림
+            screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: C.bg } }}
+          >
+            <Stack.Screen name="Home" component={HomeScreen} />
+            <Stack.Screen name="Gacha" component={GachaScreen} />
+            <Stack.Screen name="Collection" component={CollectionScreen} />
+            <Stack.Screen name="Adventure" component={AdventureScreen} />
+            <Stack.Screen name="CharacterDetail" component={CharacterDetailScreen} />
+            <Stack.Screen name="Missions" component={MissionsScreen} />
+            <Stack.Screen name="Mail" component={MailScreen} />
+            <Stack.Screen name="Battle" component={BattleScreen} options={{ gestureEnabled: false }} />
           </Stack.Navigator>
         </NavigationContainer>
       </GameProvider>

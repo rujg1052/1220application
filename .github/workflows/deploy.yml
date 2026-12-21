@@ -35,7 +35,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Pack art (art/*.png → src/game/web/artData.ts)
+      - name: Pack art (art/ → src/game/web/artData.ts, src/game/artIndex.ts)
         run: npm run art
 
       - name: Setup EAS

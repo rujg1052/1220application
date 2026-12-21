@@ -1,5 +1,8 @@
+// 캐릭터 육성: 대기실 장면에 캐릭터가 크게 서 있고, 오른쪽 가장자리 아이콘으로 정보·레벨·돌파·무기를 고름.
+// 내용은 칸 없이 아래쪽 그늘 위에 바로 놓임.
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
 import { api } from '../api';
@@ -22,8 +25,10 @@ import {
   weaponCost,
 } from '../game/economy';
 import { Portrait, WeaponIcon } from '../game/Portrait';
-import { Bar, Button, C, Stars } from '../ui';
-import { ResourceBar } from './HomeScreen';
+import { Bar, C, Stars } from '../ui';
+import { EdgeIcon, Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
+
+type Tab = 'info' | 'level' | 'bt' | 'weapon';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CharacterDetail'>;
 
@@ -65,12 +70,18 @@ export default function CharacterDetailScreen({ route }: Props) {
   const [m, setM] = useState(0);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [tab, setTab] = useState<Tab>('info');
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   if (!c || !o || !state) {
     return (
-      <View style={styles.root}>
-        <Text style={styles.small}>보유하지 않은 캐릭터예요.</Text>
-      </View>
+      <Scene bg="detail" fallback="roster">
+        <TopBar title="캐릭터" />
+        <View style={styles.empty}>
+          <Text style={styles.small}>보유하지 않은 캐릭터예요.</Text>
+        </View>
+      </Scene>
     );
   }
 
@@ -113,30 +124,64 @@ export default function CharacterDetailScreen({ route }: Props) {
     setS(useS);
   };
 
+  const tabs: { key: Tab; icon: string; label: string; dot?: boolean }[] = [
+    { key: 'info', icon: 'info', label: '정보' },
+    { key: 'level', icon: 'potion', label: '레벨' },
+    { key: 'bt', icon: 'star', label: '돌파', dot: o.shards > 0 && o.breakthrough < maxBt },
+    { key: 'weapon', icon: 'sword', label: '무기' },
+  ];
+  const panelH = height * 0.46;
+
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.body}>
-      <View style={{ alignItems: 'flex-end' }}>
-        <ResourceBar />
+    <Scene bg="detail" fallback="roster">
+      <View style={[styles.stand, { bottom: panelH - height * 0.03 }]} pointerEvents="none">
+        <Standing id={c.id} height={height * 0.44} maxWidth={width * 0.56} />
       </View>
 
-      <View style={styles.hero}>
-        <Portrait id={c.id} size={200} />
+      <TopBar title={c.name} sub={`${c.rarity} · 전투력 ${power(c, o).toLocaleString()}`} only={['credits']} />
+
+      {/* 왼쪽 위: 요약 */}
+      <View style={[styles.summary, { top: insets.top + 56 }]} pointerEvents="box-none">
         <Text style={[styles.rarity, { color: RARITY_COLOR[c.rarity] }]}>{c.rarity}</Text>
-        <Text style={styles.name}>{c.name}</Text>
-        <Stars n={o.breakthrough} max={maxBt} size={18} />
-        <Text style={styles.power}>전투력 {power(c, o).toLocaleString()}</Text>
-        <Button
+        <Text style={styles.lv}>Lv.{o.level}</Text>
+        <Stars n={o.breakthrough} max={maxBt} size={15} style={shadow} />
+        <SceneButton
           small
-          label={selectedId === c.id ? '출전 중' : '출전 캐릭터로 정하기'}
+          label={selectedId === c.id ? '대표 캐릭터' : '대표로 정하기'}
           disabled={selectedId === c.id}
+          color="#8fb3ff"
           onPress={() => select(c.id)}
+          style={{ marginTop: 8, alignSelf: 'flex-start' }}
         />
       </View>
 
-      {msg && <Text style={[styles.msg, { color: msg.ok ? C.ok : C.danger }]}>{msg.text}</Text>}
+      {/* 오른쪽 가장자리: 탭 아이콘 */}
+      <View style={[styles.tabs, { top: insets.top + 56 }]}>
+        {tabs.map((t) => (
+          <EdgeIcon
+            key={t.key}
+            icon={t.icon}
+            label={t.label}
+            size={34}
+            dot={t.dot}
+            onPress={() => {
+              setTab(t.key);
+              setMsg(null);
+            }}
+            style={[styles.tab, tab === t.key && styles.tabOn]}
+          />
+        ))}
+      </View>
 
-      {/* 능력치 */}
-      <View style={styles.panel}>
+      {/* 아래: 고른 탭 내용 */}
+      <Shade side="bottom" height={panelH + 40} opacity={0.95} />
+      <ScrollView
+        style={[styles.panel, { height: panelH }]}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16, gap: 10 }}
+      >
+        {msg && <Text style={[styles.msg, { color: msg.ok ? '#7ee0a8' : '#ff8a80' }]}>{msg.text}</Text>}
+        {tab === 'info' && (
+      <View style={styles.section}>
         <Text style={styles.panelTitle}>능력치</Text>
         <View style={styles.statRow}>
           <Text style={styles.stat}>체력 {stats.hp}</Text>
@@ -150,9 +195,9 @@ export default function CharacterDetailScreen({ route }: Props) {
         <Text style={styles.small}>{c.skillDesc}</Text>
         <Text style={styles.small}>3돌파·6돌파마다 스킬 재사용 시간 10% 감소</Text>
       </View>
-
-      {/* 레벨 */}
-      <View style={styles.panel}>
+        )}
+        {tab === 'level' && (
+      <View style={styles.section}>
         <Text style={styles.panelTitle}>
           레벨 {o.level}/{MAX_LEVEL}
           {gain > 0 && preview.level > o.level ? <Text style={{ color: C.ok }}>  → {preview.level}</Text> : null}
@@ -171,8 +216,8 @@ export default function CharacterDetailScreen({ route }: Props) {
               경험치 +{gain.toLocaleString()} · 크레딧 {lvCost.toLocaleString()} 필요 (보유 {credits.toLocaleString()})
             </Text>
             <View style={styles.row}>
-              <Button small label="자동 선택" color="#8fb3ff" onPress={autoFill} style={{ flex: 1 }} />
-              <Button
+              <SceneButton small label="자동 선택" color="#8fb3ff" onPress={autoFill} style={{ flex: 1 }} />
+              <SceneButton
                 small
                 label="레벨업"
                 disabled={busy || gain === 0 || lvCost > credits}
@@ -192,29 +237,28 @@ export default function CharacterDetailScreen({ route }: Props) {
           <Text style={styles.small}>최대 레벨이에요.</Text>
         )}
       </View>
-
-      {/* 돌파 */}
-      <View style={styles.panel}>
+        )}
+        {tab === 'bt' && (
+      <View style={styles.section}>
         <Text style={styles.panelTitle}>
           돌파 {o.breakthrough}/{maxBt}
         </Text>
         <Text style={styles.small}>
-          같은 캐릭터를 다시 모집하면 돌파 재료 1개. 돌파 1회마다 체력·공격 +6%
-          , 5돌파에 전용 무기 해금
+          같은 캐릭터를 다시 모집하면 돌파 재료 1개. 돌파 1회마다 체력·공격 +6%, 5돌파에 전용 무기 해금
         </Text>
         <Text style={styles.cost}>
           돌파 재료 {o.shards}개 보유 · 필요 1개 + 크레딧 {btCost.toLocaleString()}
         </Text>
-        <Button
+        <SceneButton
           small
           label={o.breakthrough >= maxBt ? '최대 돌파' : '돌파하기'}
           disabled={busy || o.breakthrough >= maxBt || o.shards < 1 || credits < btCost}
           onPress={() => run(() => api.breakthrough(c.id), `${o.breakthrough + 1}돌파 달성!`)}
         />
       </View>
-
-      {/* 전용 무기 */}
-      <View style={[styles.panel, !weaponOpen && { opacity: 0.6 }]}>
+        )}
+        {tab === 'weapon' && (
+      <View style={[styles.section, !weaponOpen && { opacity: 0.75 }]}>
         <View style={styles.row}>
           <WeaponIcon id={c.id} size={64} locked={!weaponOpen || o.weapon_level === 0} />
           <View style={{ flex: 1, gap: 2 }}>
@@ -235,7 +279,7 @@ export default function CharacterDetailScreen({ route }: Props) {
             <Text style={styles.cost}>
               {ITEMS.wmat.name} {wCost.wmat}개 (보유 {items.wmat ?? 0}) + 크레딧 {wCost.credits.toLocaleString()}
             </Text>
-            <Button
+            <SceneButton
               small
               label={o.weapon_level === 0 ? '무기 해금' : '무기 강화'}
               color="#fb923c"
@@ -247,38 +291,47 @@ export default function CharacterDetailScreen({ route }: Props) {
           </>
         )}
       </View>
-    </ScrollView>
+        )}
+      </ScrollView>
+    </Scene>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg },
-  body: { padding: 14, gap: 12, paddingBottom: 32 },
-  hero: { alignItems: 'center', gap: 4 },
-  rarity: { fontWeight: '900', fontSize: 13, marginTop: 6 },
-  name: { color: C.text, fontSize: 24, fontWeight: '900' },
-  power: { color: C.primary, fontWeight: '900', marginBottom: 6 },
-  msg: { textAlign: 'center', fontWeight: '800' },
-  panel: { backgroundColor: C.panel, borderRadius: 14, padding: 14, gap: 8, borderWidth: 1, borderColor: C.border },
-  panelTitle: { color: C.text, fontSize: 16, fontWeight: '900' },
-  statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  stat: { color: C.text, fontWeight: '700' },
-  skill: { color: '#c084fc', fontWeight: '900', marginTop: 4 },
-  small: { color: C.sub, fontSize: 12, lineHeight: 17 },
-  cost: { color: C.text, fontSize: 13, fontWeight: '700' },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  stand: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  summary: { position: 'absolute', left: 14, gap: 2 },
+  rarity: { fontWeight: '900', fontSize: 13, ...shadow },
+  lv: { color: '#fff', fontSize: 22, fontWeight: '900', ...shadow },
+  tabs: { position: 'absolute', right: 6, gap: 8 },
+  tab: { paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: 'transparent' },
+  tabOn: { borderColor: C.primary, backgroundColor: '#00000066' },
+  panel: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  section: { gap: 8 },
+  name: { color: '#fff', fontSize: 24, fontWeight: '900', ...shadow },
+  power: { color: C.primary, fontWeight: '900', ...shadow },
+  msg: { textAlign: 'center', fontWeight: '900', ...shadow },
+  panelTitle: { color: '#fff', fontSize: 17, fontWeight: '900', ...shadow },
+  statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  stat: { color: '#fff', fontWeight: '800', ...shadow },
+  skill: { color: '#d7b8ff', fontWeight: '900', marginTop: 4, ...shadow },
+  small: { color: '#d4d1e4', fontSize: 12, lineHeight: 17, ...shadow },
+  cost: { color: '#fff', fontSize: 13, fontWeight: '800', ...shadow },
   row: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   stepWrap: { flexDirection: 'row', gap: 10 },
-  stepper: { flex: 1, backgroundColor: C.panelLight, borderRadius: 10, padding: 8, alignItems: 'center', gap: 2 },
-  stepLabel: { fontWeight: '900', fontSize: 12 },
+  stepper: { flex: 1, borderRadius: 8, borderWidth: 1, borderColor: '#ffffff30', backgroundColor: '#00000055', padding: 8, alignItems: 'center', gap: 2 },
+  stepLabel: { fontWeight: '900', fontSize: 12, ...shadow },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 4 },
   stepBtn: {
     width: 32,
     height: 32,
-    borderRadius: 16,
-    backgroundColor: C.border,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#14121c',
+    backgroundColor: '#5a5670',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepBtnText: { color: C.text, fontSize: 18, fontWeight: '900' },
-  stepValue: { color: C.text, fontSize: 18, fontWeight: '900', minWidth: 28, textAlign: 'center' },
+  stepBtnText: { color: '#fff', fontSize: 18, fontWeight: '900' },
+  stepValue: { color: '#fff', fontSize: 18, fontWeight: '900', minWidth: 28, textAlign: 'center', ...shadow },
 });

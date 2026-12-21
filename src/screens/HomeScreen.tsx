@@ -1,14 +1,17 @@
+// 로비: 배경이 화면을 꽉 채우고 대표 캐릭터가 크게 서 있는 한 장면.
+// 기능은 가장자리의 작은 아이콘으로 들어가고, 위에는 얇은 재화 줄만 있어요.
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Updates from 'expo-updates';
 import type { RootStackParamList } from '../../App';
-import { useGame, useStamina } from '../game/GameContext';
+import { useGame } from '../game/GameContext';
 import { CHARACTER_BY_ID, RARITY_COLOR } from '../game/characters';
 import { power } from '../game/economy';
-import { Portrait } from '../game/Portrait';
-import { Button, C, Currency, Dot } from '../ui';
+import { DEFAULT_GREETING, LOBBY_LINES } from '../game/story';
+import { Button, C } from '../ui';
+import { EdgeIcon, Scene, Shade, shadow, Standing, TopBar } from '../scene';
 import AppUpdateBanner from '../AppUpdateBanner';
 import AttendancePopup from './AttendancePopup';
 import TutorialFlow from './TutorialFlow';
@@ -22,42 +25,16 @@ function versionLabel(): string {
   return `업데이트 ${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function fmtTime(sec: number) {
-  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-}
-
-/** 상단 재화 표시줄 (다른 화면에서도 씀) */
-export function ResourceBar() {
-  const { state } = useGame();
-  const st = useStamina();
-  if (!state) return null;
-  return (
-    <View style={styles.resources}>
-      <Currency
-        color={C.ok}
-        shape="bolt"
-        value={`${st.value}/${st.max}`}
-        sub={st.nextSec !== null ? fmtTime(st.nextSec) : undefined}
-      />
-      <Currency color="#facc15" shape="circle" value={state.profile.credits.toLocaleString()} />
-      <Currency color={C.gem} value={state.profile.gems.toLocaleString()} />
-    </View>
-  );
-}
-
-function SideButton({ label, dot, onPress }: { label: string; dot: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.side, pressed && { opacity: 0.7 }]}>
-      <Text style={styles.sideText}>{label}</Text>
-      <Dot show={dot} />
-    </Pressable>
-  );
-}
-
 export default function HomeScreen({ navigation }: Props) {
   const { status, error, state, owned, selectedId, refresh } = useGame();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [attOpen, setAttOpen] = useState(false);
+  const [hidden, setHidden] = useState(false); // UI 숨기고 캐릭터만 보기
+  const [talk, setTalk] = useState<string | null>(null);
+  const talkIdx = useRef(0);
+  const talkTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const uiFade = useRef(new Animated.Value(1)).current;
   const autoOpened = useRef(false);
 
   // 오늘 출석 안 했으면 처음 한 번 자동으로 띄움
@@ -69,10 +46,18 @@ export default function HomeScreen({ navigation }: Props) {
     }
   }, [state]);
 
+  useEffect(() => {
+    Animated.timing(uiFade, { toValue: hidden ? 0 : 1, duration: 220, useNativeDriver: true }).start();
+  }, [hidden, uiFade]);
+
+  useEffect(() => () => {
+    if (talkTimer.current) clearTimeout(talkTimer.current);
+  }, []);
+
   if (status !== 'ready' || !state) {
     return (
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.center}>
+      <Scene bg="title">
+        <View style={[styles.center, { paddingTop: insets.top }]}>
           <Text style={styles.logo}>아르투아</Text>
           {status === 'loading' && <ActivityIndicator color={C.primary} size="large" />}
           <Text style={styles.message}>
@@ -83,10 +68,12 @@ export default function HomeScreen({ navigation }: Props) {
                 : '서버에 접속하는 중…'}
           </Text>
           {status === 'error' && <Button label="다시 시도" onPress={refresh} />}
-          <Text style={styles.version}>{versionLabel()}</Text>
         </View>
-        <AppUpdateBanner />
-      </SafeAreaView>
+        <Text style={[styles.version, { bottom: insets.bottom + 8, alignSelf: 'center' }]}>{versionLabel()}</Text>
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom }}>
+          <AppUpdateBanner />
+        </View>
+      </Scene>
     );
   }
 
@@ -96,121 +83,123 @@ export default function HomeScreen({ navigation }: Props) {
   const hero = selectedId ? CHARACTER_BY_ID[selectedId] : null;
   const ho = selectedId ? owned[selectedId] : undefined;
   const missionDot = state.missions.some((m) => !m.claimed && m.progress >= m.target);
-  const portrait = Math.min(width * 0.72, 320);
+  const standH = height * 0.58;
+  const feet = height * 0.11 + insets.bottom * 0.5; // 발 위치 (화면 아래에서)
+
+  const poke = () => {
+    if (hidden) return setHidden(false);
+    if (!hero) return;
+    const lines = LOBBY_LINES[hero.id] ?? [DEFAULT_GREETING];
+    setTalk(lines[talkIdx.current++ % lines.length]);
+    if (talkTimer.current) clearTimeout(talkTimer.current);
+    talkTimer.current = setTimeout(() => setTalk(null), 3200);
+  };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.glow} pointerEvents="none" />
-      <View style={styles.top}>
-        <View>
-          <Text style={styles.title}>아르투아</Text>
-          <Text style={styles.version}>{versionLabel()}</Text>
-        </View>
-        <ResourceBar />
-      </View>
+    <Scene bg="lobby">
+      {/* 장면을 누르면 캐릭터가 말하거나, 숨긴 UI가 돌아옴 */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={poke} />
 
-      <View style={styles.stage}>
-        <View style={styles.sideCol}>
-          <SideButton label="출석" dot={!state.profile.att_claimed_today} onPress={() => setAttOpen(true)} />
-          <SideButton label="임무" dot={missionDot} onPress={() => navigation.navigate('Missions')} />
-          <SideButton label="우편" dot={state.mail_unread > 0} onPress={() => navigation.navigate('Mail')} />
-        </View>
-
-        {hero ? (
-          <Pressable
-            style={styles.heroBox}
-            onPress={() => navigation.navigate('CharacterDetail', { id: hero.id })}
-          >
-            <Portrait id={hero.id} size={portrait} />
-            <View style={styles.nameplate}>
-              <Text style={[styles.rarity, { color: RARITY_COLOR[hero.rarity] }]}>{hero.rarity}</Text>
-              <Text style={styles.heroName}>{hero.name}</Text>
-              {ho && (
-                <Text style={styles.heroSub}>
-                  Lv.{ho.level} · {ho.breakthrough}돌파 · 전투력 {power(hero, ho).toLocaleString()}
-                </Text>
-              )}
+      {hero ? (
+        <View style={[styles.stand, { bottom: feet }]} pointerEvents="none">
+          {talk && (
+            <View style={[styles.bubble, { marginBottom: 6, maxWidth: width * 0.8 }]}>
+              <Text style={styles.bubbleText}>{talk}</Text>
+              <View style={styles.bubbleTail} />
             </View>
+          )}
+          <Standing id={hero.id} height={standH} maxWidth={width * 0.66} />
+        </View>
+      ) : (
+        <View style={[styles.stand, { bottom: height * 0.4 }]} pointerEvents="none">
+          <Text style={styles.message}>아직 캐릭터가 없어요.{'\n'}우편함 보상을 받고 모집해 보세요!</Text>
+        </View>
+      )}
+
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: uiFade }]} pointerEvents={hidden ? 'none' : 'box-none'}>
+        <TopBar back={false} />
+        <Shade side="bottom" height={height * 0.22} opacity={0.7} />
+
+        {/* 왼쪽 위: 매일 챙기는 것 */}
+        <View style={[styles.leftCol, { top: insets.top + 50 }]} pointerEvents="box-none">
+          <EdgeIcon icon="attend" label="출석" dot={!state.profile.att_claimed_today} onPress={() => setAttOpen(true)} />
+          <EdgeIcon icon="mission" label="임무" dot={missionDot} onPress={() => navigation.navigate('Missions')} />
+          <EdgeIcon icon="mail" label="우편" dot={state.mail_unread > 0} onPress={() => navigation.navigate('Mail')} />
+        </View>
+
+        {/* 오른쪽 위: 화면만 보기 */}
+        <View style={[styles.rightTop, { top: insets.top + 50 }]} pointerEvents="box-none">
+          <EdgeIcon icon="eye" label="감상" size={30} onPress={() => setHidden(true)} />
+        </View>
+
+        {/* 오른쪽 아래: 주요 기능 */}
+        <View style={[styles.rightCol, { bottom: insets.bottom + 14 }]} pointerEvents="box-none">
+          <EdgeIcon icon="roster" label="캐릭터" onPress={() => navigation.navigate('Collection')} />
+          <EdgeIcon icon="gacha" label="모집" onPress={() => navigation.navigate('Gacha')} dot={state.profile.gems >= 900} />
+          <EdgeIcon icon="adventure" label="모험" size={60} disabled={!hero} onPress={() => navigation.navigate('Adventure')} />
+        </View>
+
+        {/* 왼쪽 아래: 지금 서 있는 캐릭터 */}
+        {hero && (
+          <Pressable
+            style={[styles.plate, { bottom: insets.bottom + 18 }]}
+            onPress={() => navigation.navigate('CharacterDetail', { id: hero.id })}
+            hitSlop={8}
+          >
+            <Text style={[styles.rarity, { color: RARITY_COLOR[hero.rarity] }]}>{hero.rarity}</Text>
+            <Text style={styles.heroName}>{hero.name}</Text>
+            {ho && (
+              <Text style={styles.heroSub}>
+                Lv.{ho.level} · 전투력 {power(hero, ho).toLocaleString()} ›
+              </Text>
+            )}
+            <Text style={styles.versionInline}>{versionLabel()}</Text>
           </Pressable>
-        ) : (
-          <View style={styles.heroBox}>
-            <Text style={styles.message}>
-              아직 캐릭터가 없어요.{'\n'}우편함 보상을 받고 모집해 보세요!
-            </Text>
-          </View>
         )}
-      </View>
 
-      <View style={styles.menu}>
-        <Button label="캐릭터" color="#8fb3ff" onPress={() => navigation.navigate('Collection')} style={styles.menuBtn} />
-        <Button label="모집" color="#c084fc" onPress={() => navigation.navigate('Gacha')} style={styles.menuBtn} />
-        <Button
-          label="모험"
-          onPress={() => navigation.navigate('Adventure')}
-          disabled={!hero}
-          style={{ ...styles.menuBtn, flex: 1.3 }}
-        />
-      </View>
+        <View style={{ position: 'absolute', left: 0, right: 0, top: insets.top + 40 }} pointerEvents="box-none">
+          <AppUpdateBanner />
+        </View>
+      </Animated.View>
 
-      <AppUpdateBanner />
       <AttendancePopup visible={attOpen} onClose={() => setAttOpen(false)} />
-    </SafeAreaView>
+    </Scene>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: C.bg, overflow: 'hidden' },
-  glow: {
-    position: 'absolute',
-    width: 520,
-    height: 520,
-    borderRadius: 260,
-    backgroundColor: '#3a2a6a',
-    opacity: 0.35,
-    top: 90,
-    alignSelf: 'center',
-  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
-  logo: { color: C.primary, fontSize: 40, fontWeight: '900', letterSpacing: 4 },
-  top: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingTop: 8,
-    gap: 8,
-  },
-  title: { color: C.primary, fontSize: 22, fontWeight: '900', letterSpacing: 2 },
-  version: { color: C.sub, fontSize: 10, marginTop: 2 },
-  resources: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', flexShrink: 1 },
-  stage: { flex: 1, flexDirection: 'row' },
-  sideCol: { paddingLeft: 12, paddingTop: 20, gap: 12, zIndex: 2 },
-  side: {
-    width: 54,
-    height: 54,
-    borderRadius: 14,
-    backgroundColor: '#272a3dcc',
-    borderWidth: 1,
-    borderColor: C.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sideText: { color: C.text, fontWeight: '900', fontSize: 13 },
-  heroBox: { flex: 1, alignItems: 'center', justifyContent: 'center', marginLeft: -66 },
-  nameplate: {
-    marginTop: -26,
-    backgroundColor: '#1b1d2bdd',
-    borderRadius: 12,
-    paddingHorizontal: 16,
+  logo: { color: C.primary, fontSize: 44, fontWeight: '900', letterSpacing: 6, ...shadow },
+  message: { color: '#e8e6f4', fontSize: 14, textAlign: 'center', lineHeight: 21, ...shadow },
+  version: { position: 'absolute', color: '#ffffff88', fontSize: 10, ...shadow },
+  versionInline: { color: '#ffffff70', fontSize: 9, marginTop: 4, ...shadow },
+  stand: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  bubble: {
+    backgroundColor: '#fbf6e9',
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#14121c',
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: C.border,
   },
-  rarity: { fontWeight: '900', fontSize: 12 },
-  heroName: { color: C.text, fontSize: 20, fontWeight: '900' },
-  heroSub: { color: C.sub, fontSize: 12, marginTop: 2 },
-  message: { color: C.sub, fontSize: 14, textAlign: 'center', lineHeight: 21 },
-  menu: { flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingBottom: 12 },
-  menuBtn: { flex: 1, paddingVertical: 18 },
+  bubbleText: { color: '#2a2433', fontSize: 13, fontWeight: '700', lineHeight: 19 },
+  bubbleTail: {
+    position: 'absolute',
+    bottom: -7,
+    alignSelf: 'center',
+    width: 10,
+    height: 10,
+    backgroundColor: '#fbf6e9',
+    borderRightWidth: 2,
+    borderBottomWidth: 2,
+    borderColor: '#14121c',
+    transform: [{ rotate: '45deg' }],
+  },
+  leftCol: { position: 'absolute', left: 8, gap: 14 },
+  rightTop: { position: 'absolute', right: 8 },
+  rightCol: { position: 'absolute', right: 8, gap: 14, alignItems: 'center' },
+  plate: { position: 'absolute', left: 14, maxWidth: '62%' },
+  rarity: { fontWeight: '900', fontSize: 12, ...shadow },
+  heroName: { color: '#fff', fontSize: 20, fontWeight: '900', ...shadow },
+  heroSub: { color: '#e0def0', fontSize: 12, fontWeight: '700', marginTop: 1, ...shadow },
 });

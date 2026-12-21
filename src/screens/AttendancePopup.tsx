@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useGame } from '../game/GameContext';
 import type { Reward } from '../game/economy';
 import { Button, C, RewardChips } from '../ui';
+import { UiIcon } from '../scene';
 
 /** 7일 출석판 */
 export default function AttendancePopup({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -43,7 +44,10 @@ export default function AttendancePopup({ visible, onClose }: { visible: boolean
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View style={styles.backdrop}>
         <View style={styles.box}>
-          <Text style={styles.title}>출석 보상</Text>
+          <View style={styles.titleRow}>
+            <UiIcon name="attend" size={30} />
+            <Text style={styles.title}>출석 보상</Text>
+          </View>
           <Text style={styles.sub}>매일 접속하면 7일마다 큰 보상을 받아요. 누적 {p.att_count}일</Text>
           <View style={styles.grid}>
             {rewards.map((r, i) => {
@@ -87,27 +91,28 @@ export default function AttendancePopup({ visible, onClose }: { visible: boolean
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: '#000000aa', alignItems: 'center', justifyContent: 'center', padding: 18 },
+  backdrop: { flex: 1, backgroundColor: '#05040acc', alignItems: 'center', justifyContent: 'center', padding: 18 },
   box: {
     width: '100%',
     maxWidth: 400,
-    backgroundColor: C.panel,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: C.border,
+    backgroundColor: '#211d33f2',
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#14121c',
     padding: 16,
     gap: 10,
   },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   title: { color: C.text, fontSize: 22, fontWeight: '900', textAlign: 'center' },
   sub: { color: C.sub, fontSize: 12, textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   cell: {
     width: '30%',
     minHeight: 76,
-    borderRadius: 10,
+    borderRadius: 6,
     borderWidth: 2,
-    borderColor: C.border,
-    backgroundColor: C.panelLight,
+    borderColor: '#14121c',
+    backgroundColor: '#3a3452',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 6,

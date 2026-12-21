@@ -34,3 +34,69 @@ writeFileSync(join(root, 'src/game/web/artData.ts'), body);
 console.log(
   `artData.ts: heroes ${Object.keys(data.heroes).length}, monsters ${Object.keys(data.monsters).length}, ${Math.round(body.length / 1024)} KB`
 );
+
+// ---------- 화면용 그림 목록 (src/game/artIndex.ts) ----------
+// 앱 화면(React Native)은 그림을 require로 불러야 해서, 폴더에 있는 파일 목록을 코드로 적어 둡니다.
+// 그림 크기도 같이 적어서, 서 있는 캐릭터를 비율 그대로 세울 수 있게 합니다.
+// png·jpg·webp 모두 됩니다. 같은 이름이 둘이면(예: lobby.png와 lobby.jpg) png가 아닌 쪽(일러스트)을 씁니다.
+const EXTS = ['.png', '.jpg', '.jpeg', '.webp'];
+
+function imageSize(file) {
+  const b = readFileSync(file);
+  // PNG
+  if (b.readUInt32BE(0) === 0x89504e47) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  // JPEG: SOF 마커 찾기
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      const len = b.readUInt16BE(i + 2);
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+      i += 2 + len;
+    }
+  }
+  // WebP
+  if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') {
+    const kind = b.toString('ascii', 12, 16);
+    if (kind === 'VP8 ') return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
+    if (kind === 'VP8L') {
+      const n = b.readUInt32LE(21);
+      return { w: (n & 0x3fff) + 1, h: ((n >> 14) & 0x3fff) + 1 };
+    }
+    if (kind === 'VP8X') return { w: b.readUIntLE(24, 3) + 1, h: b.readUIntLE(27, 3) + 1 };
+  }
+  throw new Error(`그림 크기를 읽을 수 없어요: ${file}`);
+}
+
+function listFolder(name) {
+  const dir = join(art, name);
+  if (!existsSync(dir)) return [];
+  const byKey = new Map();
+  for (const f of readdirSync(dir).sort()) {
+    const ext = EXTS.find((e) => f.toLowerCase().endsWith(e));
+    if (!ext) continue;
+    const key = f.slice(0, -ext.length);
+    const prev = byKey.get(key);
+    if (prev && ext === '.png') continue; // 일러스트(jpg·webp)가 있으면 그쪽 우선
+    byKey.set(key, f);
+  }
+  return [...byKey.entries()].map(([key, f]) => ({ key, f, ...imageSize(join(dir, f)) }));
+}
+
+const groups = { BACKGROUNDS: 'backgrounds', STANDING: 'standing', UI_ICONS: 'ui', PORTRAITS: 'portraits', WEAPONS: 'weapons' };
+let index =
+  '// 자동 생성 파일: 직접 고치지 말고 art/ 폴더에 그림을 넣거나 바꾼 뒤 `npm run art`\n' +
+  '// (push하면 GitHub Actions가 다시 만들어요)\n' +
+  'export type ArtImage = { src: number; w: number; h: number };\n\n';
+const counts = [];
+for (const [name, folderName] of Object.entries(groups)) {
+  const items = listFolder(folderName);
+  counts.push(`${folderName} ${items.length}`);
+  index += `export const ${name}: Record<string, ArtImage> = {\n`;
+  for (const it of items)
+    index += `  ${JSON.stringify(it.key)}: { src: require('../../art/${folderName}/${it.f}'), w: ${it.w}, h: ${it.h} },\n`;
+  index += '};\n\n';
+}
+writeFileSync(join(root, 'src/game/artIndex.ts'), index.trimEnd() + '\n');
+console.log(`artIndex.ts: ${counts.join(', ')}`);

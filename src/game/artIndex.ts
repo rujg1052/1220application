@@ -1,0 +1,71 @@
+// 자동 생성 파일: 직접 고치지 말고 art/ 폴더에 그림을 넣거나 바꾼 뒤 `npm run art`
+// (push하면 GitHub Actions가 다시 만들어요)
+export type ArtImage = { src: number; w: number; h: number };
+
+export const BACKGROUNDS: Record<string, ArtImage> = {
+  "adventure": { src: require('../../art/backgrounds/adventure.png'), w: 1080, h: 2160 },
+  "detail": { src: require('../../art/backgrounds/detail.png'), w: 1080, h: 2160 },
+  "gacha": { src: require('../../art/backgrounds/gacha.png'), w: 1080, h: 2160 },
+  "lobby": { src: require('../../art/backgrounds/lobby.png'), w: 1080, h: 2160 },
+  "mail": { src: require('../../art/backgrounds/mail.png'), w: 1080, h: 2160 },
+  "missions": { src: require('../../art/backgrounds/missions.png'), w: 1080, h: 2160 },
+  "roster": { src: require('../../art/backgrounds/roster.png'), w: 1080, h: 2160 },
+  "story_dawn": { src: require('../../art/backgrounds/story_dawn.png'), w: 1080, h: 2160 },
+  "story_field": { src: require('../../art/backgrounds/story_field.png'), w: 1080, h: 2160 },
+  "story_fog": { src: require('../../art/backgrounds/story_fog.png'), w: 1080, h: 2160 },
+  "story_fort": { src: require('../../art/backgrounds/story_fort.png'), w: 1080, h: 2160 },
+  "story_night": { src: require('../../art/backgrounds/story_night.png'), w: 1080, h: 2160 },
+  "title": { src: require('../../art/backgrounds/title.png'), w: 1080, h: 2160 },
+};
+
+export const STANDING: Record<string, ArtImage> = {
+  "c01": { src: require('../../art/standing/c01.png'), w: 600, h: 672 },
+  "c02": { src: require('../../art/standing/c02.png'), w: 600, h: 672 },
+  "c03": { src: require('../../art/standing/c03.png'), w: 600, h: 672 },
+  "c04": { src: require('../../art/standing/c04.png'), w: 624, h: 672 },
+  "c05": { src: require('../../art/standing/c05.png'), w: 600, h: 672 },
+  "c06": { src: require('../../art/standing/c06.png'), w: 600, h: 672 },
+  "c07": { src: require('../../art/standing/c07.png'), w: 600, h: 672 },
+  "c08": { src: require('../../art/standing/c08.png'), w: 600, h: 672 },
+};
+
+export const UI_ICONS: Record<string, ArtImage> = {
+  "adventure": { src: require('../../art/ui/adventure.png'), w: 144, h: 144 },
+  "attend": { src: require('../../art/ui/attend.png'), w: 144, h: 144 },
+  "back": { src: require('../../art/ui/back.png'), w: 144, h: 144 },
+  "coin": { src: require('../../art/ui/coin.png'), w: 144, h: 144 },
+  "eye": { src: require('../../art/ui/eye.png'), w: 144, h: 144 },
+  "gacha": { src: require('../../art/ui/gacha.png'), w: 144, h: 144 },
+  "gem": { src: require('../../art/ui/gem.png'), w: 144, h: 144 },
+  "home": { src: require('../../art/ui/home.png'), w: 144, h: 144 },
+  "info": { src: require('../../art/ui/info.png'), w: 144, h: 144 },
+  "mail": { src: require('../../art/ui/mail.png'), w: 144, h: 144 },
+  "mission": { src: require('../../art/ui/mission.png'), w: 144, h: 144 },
+  "potion": { src: require('../../art/ui/potion.png'), w: 144, h: 144 },
+  "roster": { src: require('../../art/ui/roster.png'), w: 144, h: 144 },
+  "stamina": { src: require('../../art/ui/stamina.png'), w: 144, h: 144 },
+  "star": { src: require('../../art/ui/star.png'), w: 144, h: 144 },
+  "sword": { src: require('../../art/ui/sword.png'), w: 144, h: 144 },
+};
+
+export const PORTRAITS: Record<string, ArtImage> = {
+  "c01": { src: require('../../art/portraits/c01.png'), w: 256, h: 256 },
+  "c02": { src: require('../../art/portraits/c02.png'), w: 256, h: 256 },
+  "c03": { src: require('../../art/portraits/c03.png'), w: 256, h: 256 },
+  "c04": { src: require('../../art/portraits/c04.png'), w: 256, h: 256 },
+  "c05": { src: require('../../art/portraits/c05.png'), w: 256, h: 256 },
+  "c06": { src: require('../../art/portraits/c06.png'), w: 256, h: 256 },
+  "c07": { src: require('../../art/portraits/c07.png'), w: 256, h: 256 },
+  "c08": { src: require('../../art/portraits/c08.png'), w: 256, h: 256 },
+};
+
+export const WEAPONS: Record<string, ArtImage> = {
+  "c01": { src: require('../../art/weapons/c01.png'), w: 64, h: 64 },
+  "c02": { src: require('../../art/weapons/c02.png'), w: 64, h: 64 },
+  "c03": { src: require('../../art/weapons/c03.png'), w: 64, h: 64 },
+  "c04": { src: require('../../art/weapons/c04.png'), w: 64, h: 64 },
+  "c05": { src: require('../../art/weapons/c05.png'), w: 64, h: 64 },
+  "c06": { src: require('../../art/weapons/c06.png'), w: 64, h: 64 },
+  "c07": { src: require('../../art/weapons/c07.png'), w: 64, h: 64 },
+  "c08": { src: require('../../art/weapons/c08.png'), w: 64, h: 64 },
+};

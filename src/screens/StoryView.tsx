@@ -1,11 +1,12 @@
-// 미연시처럼 세로 화면에 초상화 + 대사창. 화면을 누르면 다음 줄로.
+// 미연시처럼 세로 화면 한 장면: 배경 그림 + 서 있는 캐릭터 + 대사창. 화면을 누르면 다음 줄로.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CHARACTER_BY_ID, RARITY_COLOR } from '../game/characters';
-import { Portrait } from '../game/Portrait';
+import { BACKGROUNDS } from '../game/artIndex';
 import { DEFAULT_GREETING, GREETING, STORY_BG, StoryBg, StoryLine } from '../game/story';
 import { C } from '../ui';
+import { Shade, Standing } from '../scene';
 
 type Props = {
   lines: StoryLine[];
@@ -87,26 +88,34 @@ export default function StoryView({ lines, ssrId, onDone }: Props) {
 
   if (!line) return null;
   const bg = STORY_BG[line.bg];
-  const portraitSize = Math.min(width * 0.78, height * 0.42, 340);
+  // 배경 그림: art/backgrounds/story_<bg>.png (없으면 색과 빛무리)
+  const bgImg = BACKGROUNDS[`story_${line.bg}`];
   const nameColor = char ? RARITY_COLOR[char.rarity] : C.sub;
 
   return (
     <Pressable style={[styles.root, { backgroundColor: bg.base }]} onPress={next}>
-      {/* 배경 분위기: 큰 빛무리 두 겹 */}
-      <View
-        pointerEvents="none"
-        style={[
-          styles.glow,
-          { width: width * 1.4, height: width * 1.4, borderRadius: width, backgroundColor: bg.glow, top: height * 0.12 },
-        ]}
-      />
-      <View
-        pointerEvents="none"
-        style={[
-          styles.glow,
-          { width: width * 0.9, height: width * 0.9, borderRadius: width, backgroundColor: bg.glow, opacity: 0.18, top: height * 0.22 },
-        ]}
-      />
+      {bgImg ? (
+        <Image source={bgImg.src} style={styles.bgImage} resizeMode="cover" />
+      ) : (
+        <>
+          {/* 배경 그림이 없을 때: 큰 빛무리 두 겹 */}
+          <View
+            pointerEvents="none"
+            style={[
+              styles.glow,
+              { width: width * 1.4, height: width * 1.4, borderRadius: width, backgroundColor: bg.glow, top: height * 0.12 },
+            ]}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              styles.glow,
+              { width: width * 0.9, height: width * 0.9, borderRadius: width, backgroundColor: bg.glow, opacity: 0.18, top: height * 0.22 },
+            ]}
+          />
+        </>
+      )}
+      <Shade side="bottom" height={height * 0.4} opacity={0.85} />
 
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']} pointerEvents="box-none">
         <View style={styles.top}>
@@ -121,7 +130,7 @@ export default function StoryView({ lines, ssrId, onDone }: Props) {
         <View style={styles.stage} pointerEvents="none">
           {char && (
             <Animated.View style={{ opacity: fade, transform: [{ translateY: lift }] }}>
-              <Portrait id={char.id} size={portraitSize} />
+              <Standing id={char.id} height={height * 0.5} maxWidth={width * 0.62} breathe={false} />
             </Animated.View>
           )}
         </View>
@@ -143,6 +152,7 @@ export default function StoryView({ lines, ssrId, onDone }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden', alignItems: 'center' },
   glow: { position: 'absolute', opacity: 0.22, alignSelf: 'center' },
+  bgImage: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
   safe: { flex: 1, alignSelf: 'stretch' },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 },
   progress: { color: '#ffffff55', fontSize: 12, fontWeight: '700' },
@@ -153,10 +163,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 12,
     minHeight: 150,
-    backgroundColor: '#14162ae8',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: C.border,
+    backgroundColor: '#14162ae0',
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#14121c',
     paddingHorizontal: 18,
     paddingTop: 22,
     paddingBottom: 26,
@@ -167,8 +177,8 @@ const styles = StyleSheet.create({
     top: -16,
     left: 14,
     backgroundColor: '#14162a',
-    borderWidth: 1.5,
-    borderRadius: 10,
+    borderWidth: 2,
+    borderRadius: 4,
     paddingHorizontal: 12,
     paddingVertical: 5,
   },

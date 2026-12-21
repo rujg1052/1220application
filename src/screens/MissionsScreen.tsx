@@ -1,9 +1,12 @@
+// 임무: 수비대 게시판 장면. 임무 하나하나가 게시판에 붙은 종이.
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { useGame } from '../game/GameContext';
 import { Reward, sumRewards } from '../game/economy';
-import { Bar, Button, C, Dot, Popup, RewardChips } from '../ui';
+import { Bar, C, Popup, RewardChips } from '../ui';
+import { Chip, Paper, paperText, Scene, SceneButton, shadow, TopBar } from '../scene';
 
 function untilReset(period: 'daily' | 'weekly') {
   // 한국 시간 자정(일일) / 월요일 자정(주간)
@@ -20,8 +23,11 @@ function untilReset(period: 'daily' | 'weekly') {
   return d > 0 ? `${d}일 ${h}시간 후 초기화` : `${h}시간 ${m}분 후 초기화`;
 }
 
+const PINS = ['#e5534b', '#5fd3f3', '#f0b429', '#4cc38a'];
+
 export default function MissionsScreen() {
   const { state, apply } = useGame();
+  const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<'daily' | 'weekly'>('daily');
   const [busy, setBusy] = useState(false);
   const [got, setGot] = useState<Reward | null>(null);
@@ -47,43 +53,44 @@ export default function MissionsScreen() {
   };
 
   return (
-    <View style={styles.root}>
-      <View style={styles.tabs}>
-        {(['daily', 'weekly'] as const).map((p) => (
-          <Pressable key={p} onPress={() => setTab(p)} style={[styles.tab, tab === p && styles.tabOn]}>
-            <Text style={[styles.tabText, tab === p && { color: '#1b1d2b' }]}>{p === 'daily' ? '일일' : '주간'}</Text>
-            <Dot show={ready(p)} />
-          </Pressable>
-        ))}
+    <Scene bg="missions">
+      <TopBar title="임무" only={['gems']} />
+      <View style={[styles.tabs, { marginTop: insets.top + 54 }]}>
+        <Chip label="일일" on={tab === 'daily'} dot={ready('daily')} onPress={() => setTab('daily')} />
+        <Chip label="주간" on={tab === 'weekly'} dot={ready('weekly')} onPress={() => setTab('weekly')} />
+        <Text style={styles.reset}>{untilReset(tab)}</Text>
         <View style={{ flex: 1 }} />
-        <Button small label="모두 받기" disabled={busy || !ready('daily') && !ready('weekly')} onPress={() => claim(null)} />
+        <SceneButton small label="모두 받기" disabled={busy || (!ready('daily') && !ready('weekly'))} onPress={() => claim(null)} />
       </View>
-      <Text style={styles.reset}>{untilReset(tab)}</Text>
       {error && <Text style={styles.error}>{error}</Text>}
 
-      <ScrollView contentContainerStyle={styles.body}>
-        {list.map((m) => {
+      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 30 }]}>
+        {list.map((m, i) => {
           const done = m.progress >= m.target;
           return (
-            <View key={m.id} style={[styles.item, m.claimed && { opacity: 0.45 }]}>
-              <View style={{ flex: 1, gap: 6 }}>
-                <Text style={styles.title}>{m.title}</Text>
-                <View style={styles.row}>
-                  <Bar ratio={m.progress / m.target} color={done ? C.ok : C.primary} style={{ flex: 1 }} />
-                  <Text style={styles.count}>
-                    {m.progress}/{m.target}
-                  </Text>
+            <Paper key={m.id} pin={PINS[i % PINS.length]} tilt={i % 2 ? 0.6 : -0.5} faded={m.claimed}>
+              <View style={styles.item}>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={paperText.title}>{m.title}</Text>
+                  <View style={styles.row}>
+                    <Bar ratio={m.progress / m.target} color={done ? C.ok : '#c89b5a'} style={{ flex: 1, backgroundColor: '#00000022' }} />
+                    <Text style={styles.count}>
+                      {Math.min(m.progress, m.target)}/{m.target}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-start' }}>
+                    <RewardChips reward={m.reward} size="s" solid />
+                  </View>
                 </View>
-                <RewardChips reward={m.reward} size="s" />
+                {m.claimed ? (
+                  <View style={styles.stamp}>
+                    <Text style={styles.stampText}>완료</Text>
+                  </View>
+                ) : (
+                  <SceneButton small label={done ? '받기' : '진행 중'} disabled={busy || !done} onPress={() => claim(m.id)} style={{ minWidth: 72 }} />
+                )}
               </View>
-              <Button
-                small
-                label={m.claimed ? '완료' : done ? '받기' : '진행 중'}
-                disabled={busy || m.claimed || !done}
-                onPress={() => claim(m.id)}
-                style={{ minWidth: 72 }}
-              />
-            </View>
+            </Paper>
           );
         })}
       </ScrollView>
@@ -91,37 +98,18 @@ export default function MissionsScreen() {
       <Popup visible={!!got} title="보상 받음" onClose={() => setGot(null)}>
         {got && <RewardChips reward={got} />}
       </Popup>
-    </View>
+    </Scene>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg },
-  tabs: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12 },
-  tab: {
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: C.panel,
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-  tabOn: { backgroundColor: C.primary, borderColor: C.primary },
-  tabText: { color: C.text, fontWeight: '900' },
-  reset: { color: C.sub, fontSize: 12, paddingHorizontal: 14 },
-  error: { color: C.danger, textAlign: 'center' },
-  body: { padding: 12, gap: 10, paddingBottom: 30 },
-  item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: C.panel,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: 12,
-  },
-  title: { color: C.text, fontWeight: '900' },
+  tabs: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: 6 },
+  reset: { color: '#e8e2d0', fontSize: 11, fontWeight: '700', ...shadow },
+  error: { color: '#ff8a80', textAlign: 'center', fontWeight: '800', ...shadow },
+  body: { paddingHorizontal: 18, paddingTop: 12, gap: 16 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  count: { color: C.sub, fontSize: 12, fontWeight: '800', minWidth: 40, textAlign: 'right' },
+  count: { color: '#5a4630', fontSize: 12, fontWeight: '900', minWidth: 40, textAlign: 'right' },
+  stamp: { borderWidth: 2, borderColor: '#b23a34', borderRadius: 4, paddingHorizontal: 8, paddingVertical: 3, transform: [{ rotate: '-10deg' }] },
+  stampText: { color: '#b23a34', fontWeight: '900', fontSize: 14 },
 });

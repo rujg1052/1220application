@@ -11,6 +11,7 @@ import { Portrait } from '../game/Portrait';
 import { STORY } from '../game/story';
 import BattleView from '../game/web/BattleView';
 import { Button, C, RewardChips } from '../ui';
+import { Scene, shadow, UiIcon } from '../scene';
 import StoryView from './StoryView';
 
 const TUTORIAL_HERO = 'c01';
@@ -171,7 +172,8 @@ function MailStep({ busy, onDone }: { busy: boolean; onDone: () => void }) {
   };
 
   return (
-    <SafeAreaView style={[styles.root, styles.center]}>
+    <Scene bg="mail">
+    <SafeAreaView style={[styles.fill, styles.center]}>
       <Text style={styles.heading}>우편함</Text>
       <Text style={styles.sub}>성채에 도착한 보급품이에요.</Text>
       {error && <Text style={styles.errorText}>{error}</Text>}
@@ -204,6 +206,7 @@ function MailStep({ busy, onDone }: { busy: boolean; onDone: () => void }) {
         </View>
       )}
     </SafeAreaView>
+    </Scene>
   );
 }
 
@@ -265,14 +268,12 @@ function GachaStep({ onDone }: { onDone: (results: PullResult[], next: NonNullab
   if (phase === 'bell' || !res) {
     const rotate = swing.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] });
     return (
-      <SafeAreaView style={[styles.root, styles.center, { backgroundColor: '#1a1424' }]}>
+      <Scene bg="gacha">
+      <SafeAreaView style={[styles.fill, styles.center]}>
         <Text style={styles.heading}>부름의 종</Text>
         <Text style={styles.sub}>별빛이 닿은 영웅을 불러와요</Text>
         <Animated.View style={[styles.bell, { transform: [{ rotate }] }]}>
-          <View style={styles.bellTop} />
-          <View style={styles.bellBody} />
-          <View style={styles.bellLip} />
-          <View style={styles.bellClapper} />
+          <UiIcon name="gacha" size={170} />
         </Animated.View>
         <Text style={styles.blessing}>첫 모집 축복 · 10회 무료 · SSR 1명 보장</Text>
         {error && <Text style={styles.errorText}>{error}</Text>}
@@ -283,12 +284,14 @@ function GachaStep({ onDone }: { onDone: (results: PullResult[], next: NonNullab
           style={{ alignSelf: 'stretch', marginHorizontal: 24 }}
         />
       </SafeAreaView>
+      </Scene>
     );
   }
 
   const allShown = revealed >= res.results.length;
   return (
-    <SafeAreaView style={[styles.root, styles.center, { backgroundColor: '#1a1424' }]}>
+    <Scene bg="gacha" dim={0.35}>
+    <SafeAreaView style={[styles.fill, styles.center]}>
       <Text style={styles.heading}>모집 결과</Text>
       <Pressable style={styles.grid} onPress={() => setRevealed(res.results.length)}>
         {res.results.map((r, i) => {
@@ -324,11 +327,13 @@ function GachaStep({ onDone }: { onDone: (results: PullResult[], next: NonNullab
         style={{ alignSelf: 'stretch', marginHorizontal: 24 }}
       />
     </SafeAreaView>
+    </Scene>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
+  fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center', gap: 14, padding: 16 },
   overlay: {
     position: 'absolute',
@@ -344,18 +349,18 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: C.panel,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: C.border,
+    backgroundColor: '#211d33f2',
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#14121c',
     padding: 20,
     gap: 12,
     alignItems: 'center',
   },
   row: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
   title: { color: C.primary, fontSize: 26, fontWeight: '900' },
-  heading: { color: C.text, fontSize: 24, fontWeight: '900' },
-  sub: { color: C.sub, fontSize: 13 },
+  heading: { color: C.text, fontSize: 24, fontWeight: '900', ...shadow },
+  sub: { color: '#dcd8ee', fontSize: 13, ...shadow },
   text: { color: C.text, fontSize: 14, textAlign: 'center', lineHeight: 21 },
   small: { color: C.sub, fontSize: 12, lineHeight: 18 },
   errorText: { color: C.danger, textAlign: 'center' },
@@ -371,19 +376,7 @@ const styles = StyleSheet.create({
   },
   mailTitle: { color: C.text, fontWeight: '900', fontSize: 15 },
   bell: { alignItems: 'center', marginVertical: 24 },
-  bellTop: { width: 22, height: 16, borderRadius: 8, borderWidth: 4, borderColor: '#d9c27a', marginBottom: -2 },
-  bellBody: {
-    width: 120,
-    height: 120,
-    backgroundColor: '#e8d48a',
-    borderTopLeftRadius: 60,
-    borderTopRightRadius: 60,
-    borderBottomLeftRadius: 8,
-    borderBottomRightRadius: 8,
-  },
-  bellLip: { width: 150, height: 18, backgroundColor: '#c9a94f', borderRadius: 9, marginTop: -4 },
-  bellClapper: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#8a6d2b', marginTop: 2 },
-  blessing: { color: C.primary, fontWeight: '800' },
+  blessing: { color: C.primary, fontWeight: '800', ...shadow },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 380 },
   cell: {
     width: 66,

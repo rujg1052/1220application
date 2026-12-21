@@ -57,12 +57,13 @@ export function GemBadge({ gems }: { gems: number }) {
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: 10,
-    paddingVertical: 14,
+    borderRadius: 6,
+    paddingVertical: 13,
     paddingHorizontal: 18,
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: '#00000040',
+    borderBottomWidth: 4,
+    borderColor: '#14121c',
   },
   buttonSmall: { paddingVertical: 9, paddingHorizontal: 12 },
   buttonText: { color: '#1b1d2b', fontSize: 17, fontWeight: '800' },
@@ -114,12 +115,12 @@ export function Dot({ show, style }: { show: boolean; style?: ViewStyle }) {
 }
 
 /** 보상 칩 목록 */
-export function RewardChips({ reward, size = 'm' }: { reward: Reward; size?: 's' | 'm' }) {
+export function RewardChips({ reward, size = 'm', solid }: { reward: Reward; size?: 's' | 'm'; /** 밝은 바탕(종이) 위에서 */ solid?: boolean }) {
   const parts = rewardParts(reward);
   return (
     <View style={ui.chips}>
       {parts.map((p, i) => (
-        <View key={i} style={[ui.chip, { borderColor: p.color }, size === 's' && ui.chipS]}>
+        <View key={i} style={[ui.chip, { borderColor: p.color }, size === 's' && ui.chipS, solid && { backgroundColor: '#2a2433' }]}>
           <Text style={[ui.chipText, { color: p.color }, size === 's' && { fontSize: 11 }]}>{p.label}</Text>
         </View>
       ))}
@@ -205,16 +206,20 @@ const ui = StyleSheet.create({
   chip: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: '#00000033' },
   chipS: { paddingHorizontal: 6, paddingVertical: 2 },
   chipText: { fontWeight: '800', fontSize: 13 },
-  backdrop: { flex: 1, backgroundColor: '#000000aa', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  backdrop: { flex: 1, backgroundColor: '#05040acc', alignItems: 'center', justifyContent: 'center', padding: 24 },
   popup: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: C.panel,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: C.border,
+    backgroundColor: '#211d33f2',
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#14121c',
     padding: 18,
     gap: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 10,
   },
   popupTitle: { color: C.text, fontSize: 20, fontWeight: '900', textAlign: 'center' },
 });
