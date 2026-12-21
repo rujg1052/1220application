@@ -51,5 +51,5 @@
 `ui/` 아이콘 이름: `attend`(출석) `mission`(임무) `mail`(우편) `roster`(캐릭터) `gacha`(모집) `adventure`(모험)
 `eye`(감상) `back`(뒤로) `home` `info`(확률·정보) `potion`(레벨) `star`(돌파) `sword`(무기) `gem` `coin` `stamina`.
 
-지금 들어 있는 배경·아이콘·서 있는 캐릭터는 `npm run scene-art`로 만든 임시 도트 그림입니다
-(서 있는 캐릭터는 `heroes/`의 정면 첫 칸을 키운 것). 이미 있는 파일은 건드리지 않고, `-- --force`를 붙이면 전부 다시 만듭니다(바꿔 넣은 그림도 덮어씀!).
+지금 들어 있는 배경·아이콘·서 있는 캐릭터는 `node scripts/make-scene-art.mjs`로 만든 임시 도트 그림입니다
+(서 있는 캐릭터는 `heroes/`의 정면 첫 칸을 키운 것). 이미 있는 파일은 건드리지 않고, `--force`를 붙이면 전부 다시 만듭니다(바꿔 넣은 그림도 덮어씀!).

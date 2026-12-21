@@ -53,6 +53,12 @@ const SERVER_ERRORS: Record<string, string> = {
   'invalid run': '전투 기록이 확인되지 않았어요.',
   'too fast': '클리어 기록이 확인되지 않았어요.',
   'not signed in': '로그인이 필요해요.',
+  'dev too many tries': '비밀번호를 여러 번 틀렸어요. 1시간 뒤에 다시 해 주세요.',
+  'dev passcode not set': '서버에 개발자 비밀번호가 아직 없어요 (supabase/dev.sql 실행 필요).',
+  'dev wrong passcode': '비밀번호가 틀렸어요.',
+  'dev only': '개발자 모드가 열린 계정만 쓸 수 있어요.',
+  'dev amount too big': '한 번에 넣을 수 있는 양을 넘었어요 (보석·크레딧 100만, 스태미나 1000).',
+  'dev unknown character': '없는 캐릭터예요.',
   'Could not find the function': '서버가 아직 새 버전이 아니에요 (supabase/v2.sql 실행 필요).',
 };
 
@@ -116,6 +122,13 @@ export const api = {
   tutorialGacha: () => rpc<WithState & { results: PullResult[] }>('tutorial_gacha'),
   mailClaim: (id: number | null) =>
     rpc<WithState & { rewards: Reward[]; mails: Mail[] }>('mail_claim', { p_id: id }),
+};
+
+// 개발자 모드 (supabase/dev.sql)
+export const devApi = {
+  status: () => rpc<{ is_dev: boolean }>('dev_status'),
+  unlock: (code: string) => rpc<{ is_dev: boolean }>('dev_unlock', { p_code: code }),
+  grant: (reward: Reward, char?: string) => rpc<WithState>('dev_grant', { p_reward: reward, p_char: char ?? null }),
 };
 
 export type PullResult = { character_id: string; rarity: Rarity; is_new: boolean };

@@ -14,6 +14,8 @@ import { Button, C } from '../ui';
 import { EdgeIcon, Scene, Shade, shadow, Standing, TopBar } from '../scene';
 import AppUpdateBanner from '../AppUpdateBanner';
 import AttendancePopup from './AttendancePopup';
+import DevPanel from './DevPanel';
+import { devApi } from '../api';
 import TutorialFlow from './TutorialFlow';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
@@ -36,6 +38,25 @@ export default function HomeScreen({ navigation }: Props) {
   const talkTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const uiFade = useRef(new Animated.Value(1)).current;
   const autoOpened = useRef(false);
+  const [isDev, setIsDev] = useState(false);
+  const [devOpen, setDevOpen] = useState(false);
+  const versionTaps = useRef<number[]>([]);
+
+  // 개발자 계정인지 (서버에 dev.sql이 없으면 조용히 넘어감)
+  useEffect(() => {
+    if (status !== 'ready') return;
+    devApi.status().then((r) => setIsDev(!!r.is_dev), () => {});
+  }, [status]);
+
+  // 버전 글자를 3초 안에 5번 누르면 개발자 모드
+  const tapVersion = () => {
+    const now = Date.now();
+    versionTaps.current = [...versionTaps.current.filter((t) => now - t < 3000), now];
+    if (versionTaps.current.length >= 5) {
+      versionTaps.current = [];
+      setDevOpen(true);
+    }
+  };
 
   // 오늘 출석 안 했으면 처음 한 번 자동으로 띄움
   useEffect(() => {
@@ -125,6 +146,7 @@ export default function HomeScreen({ navigation }: Props) {
           <EdgeIcon icon="attend" label="출석" dot={!state.profile.att_claimed_today} onPress={() => setAttOpen(true)} />
           <EdgeIcon icon="mission" label="임무" dot={missionDot} onPress={() => navigation.navigate('Missions')} />
           <EdgeIcon icon="mail" label="우편" dot={state.mail_unread > 0} onPress={() => navigation.navigate('Mail')} />
+          {isDev && <EdgeIcon icon="dev" label="개발" size={34} onPress={() => setDevOpen(true)} />}
         </View>
 
         {/* 오른쪽 위: 화면만 보기 */}
@@ -142,7 +164,7 @@ export default function HomeScreen({ navigation }: Props) {
         {/* 왼쪽 아래: 지금 서 있는 캐릭터 */}
         {hero && (
           <Pressable
-            style={[styles.plate, { bottom: insets.bottom + 18 }]}
+            style={[styles.plate, { bottom: insets.bottom + 26 }]}
             onPress={() => navigation.navigate('CharacterDetail', { id: hero.id })}
             hitSlop={8}
           >
@@ -153,7 +175,6 @@ export default function HomeScreen({ navigation }: Props) {
                 Lv.{ho.level} · 전투력 {power(hero, ho).toLocaleString()} ›
               </Text>
             )}
-            <Text style={styles.versionInline}>{versionLabel()}</Text>
           </Pressable>
         )}
 
@@ -162,7 +183,12 @@ export default function HomeScreen({ navigation }: Props) {
         </View>
       </Animated.View>
 
+      <Pressable style={[styles.versionTap, { bottom: insets.bottom + 4 }]} onPress={tapVersion} hitSlop={8}>
+        <Text style={styles.versionInline}>{versionLabel()}</Text>
+      </Pressable>
+
       <AttendancePopup visible={attOpen} onClose={() => setAttOpen(false)} />
+      <DevPanel visible={devOpen} isDev={isDev} onUnlocked={() => setIsDev(true)} onClose={() => setDevOpen(false)} />
     </Scene>
   );
 }
@@ -172,7 +198,8 @@ const styles = StyleSheet.create({
   logo: { color: C.primary, fontSize: 44, fontWeight: '900', letterSpacing: 6, ...shadow },
   message: { color: '#e8e6f4', fontSize: 14, textAlign: 'center', lineHeight: 21, ...shadow },
   version: { position: 'absolute', color: '#ffffff88', fontSize: 10, ...shadow },
-  versionInline: { color: '#ffffff70', fontSize: 9, marginTop: 4, ...shadow },
+  versionInline: { color: '#ffffff70', fontSize: 9, ...shadow },
+  versionTap: { position: 'absolute', left: 14, paddingVertical: 4, paddingRight: 12 },
   stand: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   bubble: {
     backgroundColor: '#fbf6e9',

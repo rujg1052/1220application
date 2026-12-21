@@ -34,6 +34,7 @@ export const UI_ICONS: Record<string, ArtImage> = {
   "attend": { src: require('../../art/ui/attend.png'), w: 144, h: 144 },
   "back": { src: require('../../art/ui/back.png'), w: 144, h: 144 },
   "coin": { src: require('../../art/ui/coin.png'), w: 144, h: 144 },
+  "dev": { src: require('../../art/ui/dev.png'), w: 144, h: 144 },
   "eye": { src: require('../../art/ui/eye.png'), w: 144, h: 144 },
   "gacha": { src: require('../../art/ui/gacha.png'), w: 144, h: 144 },
   "gem": { src: require('../../art/ui/gem.png'), w: 144, h: 144 },

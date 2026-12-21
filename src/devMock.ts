@@ -67,6 +67,8 @@ const mails: Mail[] = [
   },
 ];
 
+let devUnlocked = false;
+
 export async function mockRpc(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 150));
   const snap = () => JSON.parse(JSON.stringify({ ...state, now: now() })) as ServerState;
@@ -101,6 +103,20 @@ export async function mockRpc(name: string, args: Record<string, unknown> = {}):
     }
     case 'get_state':
       return s;
+    case 'dev_status':
+      return { is_dev: devUnlocked };
+    case 'dev_unlock':
+      if (args.p_code !== '1234') throw new Error('비밀번호가 틀렸어요. (미리보기 비밀번호: 1234)');
+      devUnlocked = true;
+      return { is_dev: true };
+    case 'dev_grant': {
+      const r = (args.p_reward ?? {}) as { gems?: number; credits?: number; stamina?: number; items?: Record<string, number> };
+      state.profile.gems += r.gems ?? 0;
+      state.profile.credits += r.credits ?? 0;
+      state.profile.stamina += r.stamina ?? 0;
+      for (const [k, v] of Object.entries(r.items ?? {})) state.items[k] = (state.items[k] ?? 0) + v;
+      return { state: snap() };
+    }
     case 'mail_list':
       return mails;
     case 'gacha_pull':

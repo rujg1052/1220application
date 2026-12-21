@@ -33,7 +33,6 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "art": "node scripts/build-art.mjs",
-    "scene-art": "node scripts/make-scene-art.mjs",
     "icon": "node scripts/make-icon.mjs",
     "release": "node scripts/publish-release.mjs"
   },
