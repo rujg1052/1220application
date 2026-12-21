@@ -11,6 +11,11 @@ on:
         type: choice
         options: [preview, dev]
         default: preview
+      action:
+        description: 'build = 새로 빌드, latest = 빌드하지 않고 마지막 빌드 정보만 보기'
+        type: choice
+        options: [build, latest]
+        default: build
 
 concurrency:
   group: build-apk-${{ inputs.profile }}
@@ -41,12 +46,27 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Build on EAS (기다림)
+        if: inputs.action == 'build'
+        shell: bash
+        run: eas build --platform android --profile "$PROFILE" --non-interactive --wait --json > build.json
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: ${{ inputs.profile }}
+
+      - name: Last build only
+        if: inputs.action == 'latest'
+        shell: bash
+        run: eas build:list --platform android --build-profile "$PROFILE" --limit 1 --json --non-interactive > build.json
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: ${{ inputs.profile }}
+
+      - name: Summary (설치 링크)
         shell: bash
         run: |
-          set -o pipefail
-          eas build --platform android --profile "$PROFILE" --non-interactive --wait --json > build.json
           node -e '
-            const b = JSON.parse(require("fs").readFileSync("build.json", "utf8"))[0];
+            const raw = JSON.parse(require("fs").readFileSync("build.json", "utf8"));
+            const b = Array.isArray(raw) ? raw[0] : raw;
             const url = b.artifacts && (b.artifacts.applicationArchiveUrl || b.artifacts.buildUrl);
             const lines = [
               `### APK (${process.env.PROFILE})`,
@@ -54,12 +74,11 @@ jobs:
               `- 설치 파일: ${url}`,
               `- 빌드 ID: ${b.id}`,
               `- runtimeVersion: ${b.runtimeVersion}`,
-              `- 빌드 페이지: https://expo.dev/accounts/${b.project.ownerAccount.name}/projects/${b.project.slug}/builds/${b.id}`,
+              `- 끝난 시각: ${b.completedAt}`,
             ];
             require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
             console.log("::notice::APK " + url);
-            console.log("::notice::BUILD_ID " + b.id + " RUNTIME " + b.runtimeVersion);
+            console.log("::notice::BUILD " + b.id + " RUNTIME " + b.runtimeVersion + " STATUS " + b.status + " AT " + b.completedAt);
           '
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           PROFILE: ${{ inputs.profile }}
