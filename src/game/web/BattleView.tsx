@@ -183,7 +183,7 @@ class BattleScene extends Phaser.Scene {
     const by = p.y;
     if (s.status === 'playing') step(s, dt, this.shared.input);
 
-    // 주인공 (자동 이동도 걷는 모습이 나오게 실제로 움직였는지로 판단)
+    // 주인공 (실제로 움직였는지로 걷는 모습 판단)
     const moving = Math.hypot(p.x - bx, p.y - by) > 0.0005 && s.status === 'playing';
     const dir = Math.abs(p.faceX) > Math.abs(p.faceY) ? (p.faceX < 0 ? 'left' : 'right') : p.faceY < 0 ? 'up' : 'down';
     const row = DIRS.indexOf(dir);
@@ -279,23 +279,6 @@ class BattleScene extends Phaser.Scene {
   }
 }
 
-// AUTO 켜짐/꺼짐은 기억해 둠 (처음엔 켜짐)
-const AUTO_KEY = 'battle:auto';
-function loadAuto(): boolean {
-  try {
-    return localStorage.getItem(AUTO_KEY) !== '0';
-  } catch {
-    return true;
-  }
-}
-function saveAuto(on: boolean) {
-  try {
-    localStorage.setItem(AUTO_KEY, on ? '1' : '0');
-  } catch {
-    // 저장 못 해도 이번 전투에는 적용됨
-  }
-}
-
 // ---------------- 조작 화면(위에 겹치는 장면) ----------------
 class UIScene extends Phaser.Scene {
   private shared!: Shared;
@@ -306,8 +289,6 @@ class UIScene extends Phaser.Scene {
   private skillBtn!: Phaser.GameObjects.Arc;
   private skillCd!: Phaser.GameObjects.Graphics;
   private skillText!: Phaser.GameObjects.Text;
-  private atkBtn!: Phaser.GameObjects.Arc;
-  private autoText!: Phaser.GameObjects.Text;
 
   constructor() {
     super('ui');
@@ -339,32 +320,16 @@ class UIScene extends Phaser.Scene {
       cy,
     };
 
-    // 오른쪽 아래: AUTO(자동 이동·스킬) 켜고 끄기 + 스킬. 기본 공격은 항상 자동
-    this.atkBtn = this.add.circle(W - R * 1.4, H - R * 1.4, R * 0.85, 0x3fae6a, 0.9).setStrokeStyle(3, 0x000000, 0.35);
-    this.autoText = this.add
-      .text(this.atkBtn.x, this.atkBtn.y, '', { fontFamily: 'sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#fff', align: 'center' })
-      .setOrigin(0.5);
-    const paintAuto = () => {
-      const on = this.shared.input.auto;
-      this.atkBtn.setFillStyle(on ? 0x3fae6a : 0x55536a, 0.9);
-      this.autoText.setText(on ? 'AUTO\nON' : 'AUTO\nOFF');
-    };
-    paintAuto();
-    this.skillBtn = this.add.circle(W - R * 3.1, H - R * 0.95, R * 0.62, 0xb06ad9, 0.9).setStrokeStyle(3, 0x000000, 0.3);
+    // 오른쪽 아래: 스킬. 기본 공격은 사거리 안 적에게 자동으로 나감
+    this.skillBtn = this.add.circle(W - R * 1.4, H - R * 1.4, R * 0.85, 0xb06ad9, 0.9).setStrokeStyle(3, 0x000000, 0.3);
     this.skillCd = this.add.graphics();
-    this.skillText = this.add.text(this.skillBtn.x, this.skillBtn.y, '', { fontFamily: 'sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#fff', align: 'center' }).setOrigin(0.5);
+    this.skillText = this.add.text(this.skillBtn.x, this.skillBtn.y, '', { fontFamily: 'sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#fff', align: 'center' }).setOrigin(0.5);
 
     const inCircle = (pt: Phaser.Input.Pointer, c: Phaser.GameObjects.Arc) => Phaser.Math.Distance.Between(pt.x, pt.y, c.x, c.y) <= c.radius * 1.15;
-    const held = new Map<number, 'atk' | 'skill'>();
+    const held = new Map<number, 'skill'>();
 
     this.input.on('pointerdown', (pt: Phaser.Input.Pointer) => {
-      if (inCircle(pt, this.atkBtn)) {
-        held.set(pt.id, 'atk');
-        this.shared.input.auto = !this.shared.input.auto;
-        saveAuto(this.shared.input.auto);
-        paintAuto();
-        this.atkBtn.setScale(0.92);
-      } else if (inCircle(pt, this.skillBtn)) {
+      if (inCircle(pt, this.skillBtn)) {
         held.set(pt.id, 'skill');
         this.shared.input.skill = true;
         this.skillBtn.setScale(0.92);
@@ -390,9 +355,7 @@ class UIScene extends Phaser.Scene {
     });
     const release = (pt: Phaser.Input.Pointer) => {
       const h = held.get(pt.id);
-      if (h === 'atk') {
-        this.atkBtn.setScale(1);
-      } else if (h === 'skill') {
+      if (h === 'skill') {
         this.shared.input.skill = false;
         this.skillBtn.setScale(1);
       }
@@ -479,7 +442,7 @@ export default function BattleView({ heroId, stageId, attempt, hpMul = 1, atkMul
     const shared: Shared = {
       hero,
       stage,
-      input: { dx: 0, dy: 0, attack: false, skill: false, auto: loadAuto() },
+      input: { dx: 0, dy: 0, attack: false, skill: false },
       state: null,
       finish: (won, ms, hpPct) => {
         onFinish({ won, ms, hpPct }).catch(() => {});
