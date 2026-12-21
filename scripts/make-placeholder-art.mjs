@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const force = process.argv.includes('--force');
+// --heroes: 걷기 그림(art/heroes)만 다시 만듦 (다른 그림은 건드리지 않음)
+const forceHeroes = process.argv.includes('--heroes');
 
 const HEROES = {
   c01: { hair: '#8a5a2b', skin: '#f6d2b0', outfit: '#3b6fd8', accent: '#d9d9d9', weapon: 'sword' },
@@ -59,9 +61,9 @@ class Canvas {
       });
     });
   }
-  save(rel) {
+  save(rel, overwrite = force) {
     const file = join(root, rel);
-    if (existsSync(file) && !force) return console.log('keep ', rel);
+    if (existsSync(file) && !overwrite) return console.log('keep ', rel);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, PNG.sync.write(this.png));
     console.log('write', rel);
@@ -97,6 +99,40 @@ const HEAD_SIDE = [
   '..KhhSSSSSSSK...',
   '...KKSSSSSSK....',
 ];
+// 반측면(오른쪽 아래를 봄): 얼굴이 오른쪽으로 치우치고 두 눈이 다 보임
+const HEAD_3Q_FRONT = [
+  '....KKKKKKKK....',
+  '...KHHHHHHHHK...',
+  '..KHHHHHHHHHHK..',
+  '..KHHhhSSSSShK..',
+  '..KHhSSESSSESK..',
+  '..KhhSSSSSSSSK..',
+  '...KKSSSSSSSK...',
+];
+// 반측면 뒷모습(오른쪽 위를 봄): 거의 머리카락, 오른쪽에 볼이 조금
+const HEAD_3Q_BACK = [
+  '....KKKKKKKK....',
+  '...KHHHHHHHHK...',
+  '..KHHHHHHHHHHK..',
+  '..KHHHHHHHHHSK..',
+  '..KhHHHHHHHhSK..',
+  '..KhhHHHHHhhSK..',
+  '...KhhhhhhhKK...',
+];
+const BODY_3Q = [
+  '...KOOOOAAOOK...',
+  '...KOOOOAAOOSK..',
+  '...KoOOOOOOOSK..',
+  '...KoOOOOOOoK...',
+  '....KooooooK....',
+];
+const BODY_3Q_BACK = [
+  '...KOOOOOOOOK...',
+  '...KOOOOOOOOSK..',
+  '...KoOOOOOOOSK..',
+  '...KoOOOOOOoK...',
+  '....KooooooK....',
+];
 const BODY_FRONT = [
   '...KOOOAAOOOK...',
   '..KSOOOAAOOOSK..',
@@ -124,9 +160,11 @@ function drawHero(cv, ox, oy, c, dir, frame) {
     A: c.accent,
   };
   const bob = frame === 1 || frame === 3 ? 1 : 0; // 걸을 때 위아래로 살짝
-  const head = dir === 'down' ? HEAD_DOWN : dir === 'up' ? HEAD_UP : HEAD_SIDE;
-  const body = dir === 'down' || dir === 'up' ? BODY_FRONT : BODY_SIDE;
-  const mirror = dir === 'right';
+  // 그림은 오른쪽을 보는 쪽으로 그리고, 왼쪽 방향은 좌우를 뒤집음
+  const mirror = dir.endsWith('left');
+  const base = dir.replace('left', 'right'); // down, up, right, down_right, up_right
+  const head = { down: HEAD_DOWN, up: HEAD_UP, right: HEAD_SIDE, down_right: HEAD_3Q_FRONT, up_right: HEAD_3Q_BACK }[base];
+  const body = { down: BODY_FRONT, up: BODY_FRONT.map((r) => r.replace(/A/g, 'O')), right: BODY_SIDE, down_right: BODY_3Q, up_right: BODY_3Q_BACK }[base];
   const s = 2;
   const y0 = oy + 2 + bob * s;
   cv.grid(head, pal, ox, y0, s, mirror);
@@ -149,7 +187,7 @@ function drawHero(cv, ox, oy, c, dir, frame) {
         ][frame];
   cv.grid(legs, { K: '#3a2a1a' }, ox, legY, s, mirror);
   // 무기
-  if (dir !== 'up') {
+  if (!dir.startsWith('up')) {
     const wx = mirror ? ox + 2 : ox + 26;
     const wy = y0 + 14;
     if (c.weapon === 'sword' || c.weapon === 'spear') {
@@ -168,13 +206,14 @@ function drawHero(cv, ox, oy, c, dir, frame) {
   }
 }
 
-const DIRS = ['down', 'left', 'right', 'up'];
+// 8방향: 정면 → 반측면 → 측면 → 반측면 뒤 → 뒤 … (시계 방향)
+const DIRS = ['down', 'down_left', 'left', 'up_left', 'up', 'up_right', 'right', 'down_right'];
 for (const [id, c] of Object.entries(HEROES)) {
-  const cv = new Canvas(32 * 4, 32 * 4);
+  const cv = new Canvas(32 * 4, 32 * DIRS.length);
   DIRS.forEach((dir, row) => {
     for (let f = 0; f < 4; f++) drawHero(cv, f * 32, row * 32, c, dir, f);
   });
-  cv.save(`art/heroes/${id}.png`);
+  cv.save(`art/heroes/${id}.png`, force || forceHeroes);
 
   // 초상화 256x256: 등급 배경 + 정면 그림 8배
   const bg = { R: ['#3a4a63', '#25304a'], SR: ['#5a3a7a', '#2e1f45'], SSR: ['#8a6420', '#3d2a0c'] }[RARITY_BG[id]];

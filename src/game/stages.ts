@@ -1,4 +1,4 @@
-// 스테이지 지도 (가로 15칸)
+// 스테이지 지도 (그리는 건 가로 15칸, 게임에서는 widen으로 가로·세로 2배로 키워 화면보다 넓게 씀)
 // 지형: # 벽, T 나무, R 바위 (못 지나감) / . 풀, * 꽃, = 흙길 (지나감)
 // 등장: P 시작 위치, s 슬라임, b 박쥐, k 해골기사, K 해골 왕
 // 보상·별 조건은 서버(supabase/v2.sql)가 정함. 스테이지를 늘리면 서버의 최대 스테이지(10)도 같이 바꿔야 함
@@ -122,13 +122,39 @@ const CHAPTER2_NAMES = ['밤의 초원', '안개 숲', '울림 동굴', '불타�
 // 2장은 슬라임 일부가 해골기사로 바뀜
 const harden = (row: string, i: number) => (i % 3 === 1 ? row.replace(/s/g, 'k') : row);
 
+const SPAWN = /[PsbkK]/;
+
+/**
+ * 지도를 가로·세로 2배로 키움: 한 칸 → 2×2칸. 벽·나무·바위·길·꽃은 4칸 모두 채우고,
+ * 시작 위치·몬스터는 왼쪽 위 한 칸에만 둠(수는 그대로). 겹친 바깥 벽 한 줄씩은 뺌.
+ */
+export function widen(map: string[]): string[] {
+  const big: string[] = [];
+  for (const row of map) {
+    let top = '';
+    let bottom = '';
+    for (const ch of row) {
+      if (SPAWN.test(ch)) {
+        top += ch + '.';
+        bottom += '..';
+      } else {
+        top += ch + ch;
+        bottom += ch + ch;
+      }
+    }
+    big.push(top, bottom);
+  }
+  const trim = (r: string) => r[0] + r.slice(2, -2) + r[r.length - 1];
+  return [big[0], ...big.slice(2, -2), big[big.length - 1]].map(trim);
+}
+
 export const STAGES: StageDef[] = [
-  ...CHAPTER1.map((st) => ({ ...st, chapter: 1 })),
+  ...CHAPTER1.map((st) => ({ ...st, chapter: 1, map: widen(st.map) })),
   ...CHAPTER1.map((st, i) => ({
     id: st.id + 5,
     chapter: 2,
     name: CHAPTER2_NAMES[i],
-    map: st.map.map(harden),
+    map: widen(st.map.map(harden)),
   })),
 ];
 

@@ -10,7 +10,17 @@ import { BattleState, createBattle, Input, MONSTER_STATS, step } from '../engine
 import { ART } from './artData';
 
 const T = 32; // 타일·프레임 크기(px)
-const DIRS = ['down', 'left', 'right', 'up'] as const;
+// 주인공 걷기 그림의 줄 순서 (art/heroes/<id>.png)
+// 8줄: 정면·반측면·측면·반측면 뒤·뒤 … / 4줄(옛 배치): 아래·왼쪽·오른쪽·위
+const DIRS8 = ['down', 'down_left', 'left', 'up_left', 'up', 'up_right', 'right', 'down_right'];
+const DIRS4 = ['down', 'left', 'right', 'up'];
+const BY_ANGLE = ['right', 'down_right', 'down', 'down_left', 'left', 'up_left', 'up', 'up_right'];
+
+/** 바라보는 방향(faceX, faceY) → 줄 이름 */
+function faceDir(fx: number, fy: number, eight: boolean): string {
+  if (eight) return BY_ANGLE[(Math.round(Math.atan2(fy, fx) / (Math.PI / 4)) + 8) % 8];
+  return Math.abs(fx) > Math.abs(fy) ? (fx < 0 ? 'left' : 'right') : fy < 0 ? 'up' : 'down';
+}
 
 type Props = {
   heroId: string;
@@ -42,6 +52,7 @@ class BattleScene extends Phaser.Scene {
   private seenEffects = new Set<number>();
   private lastHeroHp = 0;
   private ended = false;
+  private dirs: string[] = DIRS8;
 
   constructor() {
     super('battle');
@@ -76,8 +87,10 @@ class BattleScene extends Phaser.Scene {
 
     this.drawMap(stage);
 
-    // 애니메이션
-    DIRS.forEach((d, row) => {
+    // 애니메이션: 그림이 8줄이면 8방향, 4줄이면 4방향
+    const heroRows = Math.floor((this.textures.get('hero').frameTotal - 1) / 4);
+    this.dirs = heroRows >= 8 ? DIRS8 : DIRS4;
+    this.dirs.forEach((d, row) => {
       this.anims.remove(`walk-${d}`);
       this.anims.create({
         key: `walk-${d}`,
@@ -95,7 +108,7 @@ class BattleScene extends Phaser.Scene {
     // 주인공
     const p = this.s.player;
     this.heroShadow = this.add.ellipse(p.x * T, p.y * T + 12, 20, 7, 0x000000, 0.3);
-    this.heroSprite = this.add.sprite(p.x * T, p.y * T, 'hero', 12).setOrigin(0.5, 0.6);
+    this.heroSprite = this.add.sprite(p.x * T, p.y * T, 'hero', this.dirs.indexOf('up') * 4).setOrigin(0.5, 0.6);
 
     // 몬스터
     for (const m of this.s.monsters) {
@@ -185,8 +198,8 @@ class BattleScene extends Phaser.Scene {
 
     // 주인공 (실제로 움직였는지로 걷는 모습 판단)
     const moving = Math.hypot(p.x - bx, p.y - by) > 0.0005 && s.status === 'playing';
-    const dir = Math.abs(p.faceX) > Math.abs(p.faceY) ? (p.faceX < 0 ? 'left' : 'right') : p.faceY < 0 ? 'up' : 'down';
-    const row = DIRS.indexOf(dir);
+    const dir = faceDir(p.faceX, p.faceY, this.dirs.length === 8);
+    const row = this.dirs.indexOf(dir);
     if (moving) this.heroSprite.play(`walk-${dir}`, true);
     else {
       this.heroSprite.stop();
@@ -289,6 +302,7 @@ class UIScene extends Phaser.Scene {
   private skillBtn!: Phaser.GameObjects.Arc;
   private skillCd!: Phaser.GameObjects.Graphics;
   private skillText!: Phaser.GameObjects.Text;
+  private pointer!: Phaser.GameObjects.Graphics;
 
   constructor() {
     super('ui');
@@ -307,6 +321,7 @@ class UIScene extends Phaser.Scene {
     // 상단: 체력·남은 적
     this.hpBar = this.add.graphics();
     this.hpText = this.add.text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
+    this.pointer = this.add.graphics();
     this.enemyText = this.add.text(W - 12, 14, '', { fontFamily: 'sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 0.5);
 
     // 왼쪽 아래: 가상 조이스틱 (왼쪽 절반 어디서든 시작)
@@ -399,6 +414,47 @@ class UIScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.game.events.off('banner', onBanner));
   }
 
+  /** 지도가 화면보다 넓어서, 화면 밖의 가장 가까운 적 쪽 가장자리에 화살표를 그림 */
+  private drawPointer(s: BattleState) {
+    const g = this.pointer;
+    g.clear();
+    if (s.status !== 'playing') return;
+    const cam = this.scene.get('battle').cameras.main;
+    const view = cam.worldView;
+    const p = s.player;
+    let best: { x: number; y: number } | null = null;
+    let bestD = Infinity;
+    for (const m of s.monsters) {
+      if (m.hp <= 0) continue;
+      if (view.contains(m.x * T, m.y * T)) return; // 화면 안에 적이 있으면 안 그림
+      const d = Math.hypot(m.x - p.x, m.y - p.y);
+      if (d < bestD) {
+        bestD = d;
+        best = m;
+      }
+    }
+    if (!best) return;
+    const W = this.scale.width;
+    const H = this.scale.height;
+    // 주인공 화면 위치에서 적 쪽으로, 화면 가장자리(여백 28px)에 닿는 곳
+    const hx = (p.x * T - view.x) * cam.zoom;
+    const hy = (p.y * T - view.y) * cam.zoom;
+    const a = Math.atan2(best.y - p.y, best.x - p.x);
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const m = 28;
+    const tx = cos > 0 ? (W - m - hx) / cos : cos < 0 ? (m - hx) / cos : Infinity;
+    const ty = sin > 0 ? (H - m - hy) / sin : sin < 0 ? (40 - hy) / sin : Infinity;
+    const t = Math.max(0, Math.min(tx, ty));
+    const x = hx + cos * t;
+    const y = hy + sin * t;
+    const pulse = 0.65 + 0.35 * Math.sin(this.time.now / 180);
+    const r = 11;
+    g.fillStyle(0xffd34d, pulse).lineStyle(2, 0x000000, 0.6);
+    const pts = [0, 2.4, -2.4].map((k) => new Phaser.Math.Vector2(x + Math.cos(a + k) * r * (k ? 0.8 : 1.3), y + Math.sin(a + k) * r * (k ? 0.8 : 1.3)));
+    g.fillPoints(pts, true).strokePoints(pts, true);
+  }
+
   update() {
     const s = this.shared.state;
     if (!s) return;
@@ -411,6 +467,7 @@ class UIScene extends Phaser.Scene {
     this.hpBar.fillStyle(ratio > 0.5 ? 0x4cc38a : ratio > 0.25 ? 0xf0b429 : 0xe5534b, 1).fillRoundedRect(14, 8, (bw - 4) * ratio, 12, 5);
     this.hpText.setPosition(12 + bw / 2, 14).setText(`${this.shared.hero.name}  ${p.hp}/${p.maxHp}`);
     this.enemyText.setText(`남은 적 ${s.monsters.filter((m) => m.hp > 0).length}`);
+    this.drawPointer(s);
 
     const left = Math.max(0, p.skillReadyAt - s.t);
     const btn = this.skillBtn;
