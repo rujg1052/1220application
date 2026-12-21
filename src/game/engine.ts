@@ -49,6 +49,9 @@ export type Effect = {
 };
 
 export type Player = {
+  /** 자동 이동: 다음에 갈 칸 중심 (길찾기 결과) */
+  path?: { x: number; y: number }[];
+  pathAt?: number;
   x: number;
   y: number;
   hp: number;
@@ -75,12 +78,17 @@ export type BattleState = {
   nextId: number;
 };
 
-export type Input = { dx: number; dy: number; attack: boolean; skill: boolean };
+/**
+ * dx,dy: 조이스틱(직접 이동). 기본 공격은 사거리 안에 적이 있으면 항상 자동.
+ * auto: 켜면 조이스틱을 놓고 있을 때 가까운 적에게 알아서 다가가고, 스킬도 알아서 씀.
+ */
+export type Input = { dx: number; dy: number; attack: boolean; skill: boolean; auto: boolean };
 
 const BODY = 0.32; // 몸 반지름(타일)
 const ATTACK_CD = 0.45;
 const TOUCH_CD = 1.0;
-const AGGRO_RANGE = 4.5; // 이 거리 안에 들어오거나 맞으면 쫓아옴
+const AGGRO_RANGE = 4.5;
+const MIN_CLEAR = 3.2; // supabase/v2.sql stage_finish의 'too fast'(3초)보다 조금 길게 // 이 거리 안에 들어오거나 맞으면 쫓아옴
 
 export function createBattle(hero: CharacterDef, stage: StageDef): BattleState {
   const rows = stage.map.length;
@@ -279,24 +287,120 @@ function useSkill(s: BattleState) {
   }
 }
 
+// ---------------- 자동 전투 ----------------
+
+/** 칸 단위 길찾기(BFS): 플레이어 칸 → 목표 칸까지 지나갈 칸 중심 목록 */
+function findPath(s: BattleState, to: { x: number; y: number }): { x: number; y: number }[] {
+  const sx = Math.floor(s.player.x);
+  const sy = Math.floor(s.player.y);
+  const gx = Math.floor(to.x);
+  const gy = Math.floor(to.y);
+  const key = (x: number, y: number) => y * s.cols + x;
+  const prev = new Map<number, number>([[key(sx, sy), -1]]);
+  const queue: [number, number][] = [[sx, sy]];
+  while (queue.length) {
+    const [x, y] = queue.shift()!;
+    if (x === gx && y === gy) break;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= s.cols || ny >= s.rows || s.walls[ny][nx]) continue;
+      const k = key(nx, ny);
+      if (prev.has(k)) continue;
+      prev.set(k, key(x, y));
+      queue.push([nx, ny]);
+    }
+  }
+  if (!prev.has(key(gx, gy))) return [];
+  const out: { x: number; y: number }[] = [];
+  let k = key(gx, gy);
+  while (k !== key(sx, sy) && k !== -1) {
+    out.unshift({ x: (k % s.cols) + 0.5, y: Math.floor(k / s.cols) + 0.5 });
+    k = prev.get(k) ?? -1;
+  }
+  return out;
+}
+
+/** 자동 이동 방향 (없으면 0,0) */
+function autoMove(s: BattleState): { dx: number; dy: number } {
+  const p = s.player;
+  const [target] = nearest(s, 99, 1);
+  if (!target) return { dx: 0, dy: 0 };
+  const d = dist(target, p);
+  // 근접은 붙고, 원거리는 사거리 안쪽 적당한 거리에서 멈춤
+  const want = s.hero.range > 2 ? s.hero.range * 0.75 : Math.max(0.7, s.hero.range * 0.7);
+  if (d <= want) {
+    p.path = undefined;
+    return { dx: 0, dy: 0 };
+  }
+  // 바로 보이는 곳은 직선, 아니면 0.4초마다 길을 다시 찾음
+  if (!p.path || (p.pathAt ?? -1) + 0.4 < s.t) {
+    p.path = findPath(s, target);
+    p.pathAt = s.t;
+  }
+  while (p.path.length && dist(p.path[0], p) < 0.12) p.path.shift();
+  const next = p.path.length > 1 ? p.path[0] : target;
+  const len = dist(next, p);
+  if (len < 0.01) return { dx: 0, dy: 0 };
+  return { dx: (next.x - p.x) / len, dy: (next.y - p.y) / len };
+}
+
+/** 자동 스킬: 쓸 만한 때만 */
+function autoSkillReady(s: BattleState): boolean {
+  const p = s.player;
+  const close = (r: number) => nearest(s, r, 1).length > 0;
+  switch (s.hero.skill) {
+    case 'heal':
+      return p.hp < p.maxHp * 0.6 || close(2.3);
+    case 'shield':
+      return close(1.4);
+    case 'spin':
+      return close(1.6);
+    case 'nova':
+      return close(2.6);
+    case 'volley':
+      return close(5);
+    case 'dash':
+      return close(2.5);
+    case 'freeze':
+    case 'breath':
+      return alive(s).some((m) => m.aggro) || close(5);
+  }
+}
+
 export function step(s: BattleState, dt: number, input: Input): void {
   if (s.status !== 'playing') return;
   s.t += dt;
   const p = s.player;
   const hero = s.hero;
 
-  // 플레이어 이동
-  const len = Math.hypot(input.dx, input.dy);
+  // 플레이어 이동: 조이스틱이 우선, 놓고 있으면 AUTO일 때 알아서
+  let mx = input.dx;
+  let my = input.dy;
+  if (mx === 0 && my === 0 && input.auto) ({ dx: mx, dy: my } = autoMove(s));
+  else p.path = undefined;
+  const len = Math.hypot(mx, my);
   if (len > 0) {
-    const nx = input.dx / len;
-    const ny = input.dy / len;
+    const nx = mx / len;
+    const ny = my / len;
     p.faceX = nx;
     p.faceY = ny;
     moveWithCollision(s, p, nx * hero.speed * dt, ny * hero.speed * dt);
   }
 
-  if (input.attack && s.t >= p.attackReadyAt) basicAttack(s);
-  if (input.skill && s.t >= p.skillReadyAt) useSkill(s);
+  // 기본 공격: 사거리 안에 적이 있으면 자동 (버튼을 눌러도 됨)
+  if (s.t >= p.attackReadyAt) {
+    const [target] = nearest(s, hero.range, 1);
+    if (target) {
+      const d = dist(target, p);
+      if (d > 0) {
+        p.faceX = (target.x - p.x) / d;
+        p.faceY = (target.y - p.y) / d;
+      }
+      basicAttack(s);
+    } else if (input.attack) basicAttack(s);
+  }
+  if (s.t >= p.skillReadyAt && (input.skill || (input.auto && autoSkillReady(s)))) useSkill(s);
 
   // 몬스터
   for (const m of s.monsters) {
@@ -338,5 +442,6 @@ export function step(s: BattleState, dt: number, input: Input): void {
   s.effects = s.effects.filter((e) => e.until > s.t);
 
   if (p.hp <= 0) s.status = 'lost';
-  else if (live.length === 0) s.status = 'won';
+  // 서버는 3초 안의 클리어를 거부하므로, 적을 다 잡아도 최소 MIN_CLEAR초까지는 전투가 이어짐
+  else if (live.length === 0 && s.t >= MIN_CLEAR) s.status = 'won';
 }

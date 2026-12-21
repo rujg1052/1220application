@@ -105,7 +105,7 @@ function TutorialBattle({ onWin }: { onWin: () => void }) {
       />
       <SafeAreaView style={styles.hintWrap} edges={['top']} pointerEvents="none">
         <View style={styles.hint}>
-          <Text style={styles.hintText}>튜토리얼 · 왼쪽을 끌어 이동, 오른쪽 아래 버튼으로 공격</Text>
+          <Text style={styles.hintText}>튜토리얼 · 공격은 자동 · 왼쪽을 끌면 직접 이동</Text>
         </View>
       </SafeAreaView>
       {result !== null && (
