@@ -23,7 +23,7 @@ function untilReset(period: 'daily' | 'weekly') {
   return d > 0 ? `${d}일 ${h}시간 후 초기화` : `${h}시간 ${m}분 후 초기화`;
 }
 
-const PINS = ['#e5534b', '#5fd3f3', '#f0b429', '#4cc38a'];
+const PINS = ['#e5534b', '#5fd3f3', C.primary, '#4cc38a'];
 
 export default function MissionsScreen() {
   const { state, apply } = useGame();

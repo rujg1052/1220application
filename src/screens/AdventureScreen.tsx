@@ -10,19 +10,20 @@ import { CHARACTER_BY_ID } from '../game/characters';
 import { firstClearGems, fragName, HARD_DAILY, HARD_STAMINA, hardChar, hardParSeconds, parSeconds, power, Reward, STAMINA_COST, stageReward } from '../game/economy';
 import { Portrait } from '../game/Portrait';
 import { CHAPTERS, STAGES } from '../game/stages';
-import { C, Popup, RewardChips, Stars } from '../ui';
+import { BACKGROUNDS } from '../game/artIndex';
+import { C, grad, Popup, RewardChips, Stars } from '../ui';
 import { bondOf, TIRED } from '../game/bond';
 import { Chip, Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Adventure'>;
 
-// 장 안에서 마디 자리 (화면 비율). 아래(성채)에서 위(안개)로 올라가는 길
+// 배경 그림(art/backgrounds/adventure, adventure2) 속 길 위의 마디 자리 (그림 가로·세로 비율). 아래에서 위로
 const SPOTS = [
-  { x: 0.5, y: 0.78 },
-  { x: 0.26, y: 0.65 },
-  { x: 0.64, y: 0.53 },
-  { x: 0.34, y: 0.41 },
-  { x: 0.58, y: 0.27 },
+  { x: 0.344, y: 0.655 },
+  { x: 0.667, y: 0.57 },
+  { x: 0.333, y: 0.485 },
+  { x: 0.644, y: 0.4 },
+  { x: 0.467, y: 0.32 },
 ];
 
 export default function AdventureScreen({ navigation }: Props) {
@@ -46,6 +47,7 @@ export default function AdventureScreen({ navigation }: Props) {
   const shownStars = (id: number) => (hard ? hardInfo(id).stars : stars(id));
   // 지금 도전할 곳: 열렸지만 아직 못 깬 첫 스테이지 (모두 깼으면 마지막)
   const current = STAGES.find((s) => normalOpen(s.id) && stars(s.id) === 0) ?? STAGES[STAGES.length - 1];
+  const [area, setArea] = useState({ w: width, h: height });
   const [chapter, setChapter] = useState(current.chapter);
 
   useEffect(() => {
@@ -67,7 +69,14 @@ export default function AdventureScreen({ navigation }: Props) {
   const chapterOpen = list.length > 0 && unlocked(list[0].id);
   const sel = openStage ? STAGES.find((s) => s.id === openStage) : null;
 
-  const pos = (i: number) => ({ x: SPOTS[i % SPOTS.length].x * width, y: SPOTS[i % SPOTS.length].y * height });
+  // 배경은 화면을 꽉 채우게(cover) 가운데 기준으로 잘리니, 같은 계산으로 마디를 길 위에 맞춤
+  const bg = ch.id > 1 && BACKGROUNDS[`adventure${ch.id}`] ? (`adventure${ch.id}` as 'adventure2') : 'adventure';
+  const img = BACKGROUNDS[bg] ?? { w: 9, h: 20 };
+  const k = Math.max(area.w / img.w, area.h / img.h);
+  const pos = (i: number) => ({
+    x: area.w / 2 + (SPOTS[i % SPOTS.length].x - 0.5) * img.w * k,
+    y: area.h / 2 + (SPOTS[i % SPOTS.length].y - 0.5) * img.h * k,
+  });
 
   const sweep = async (stage: number, times: number) => {
     setBusy(true);
@@ -86,27 +95,13 @@ export default function AdventureScreen({ navigation }: Props) {
   const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
 
   return (
-    <Scene bg="adventure">
+    <Scene bg={bg}>
       {/* 지도를 누르면 열린 정보 닫기 */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpenStage(null)} />
-
-      {/* 마디 사이 길 (점선) */}
-      {list.slice(1).map((s, i) => {
-        const a = pos(i);
-        const b = pos(i + 1);
-        const n = Math.max(3, Math.floor(Math.hypot(b.x - a.x, b.y - a.y) / 14));
-        const lit = unlocked(s.id);
-        return Array.from({ length: n - 1 }, (_, k) => {
-          const t = (k + 1) / n;
-          return (
-            <View
-              key={`${s.id}-${k}`}
-              pointerEvents="none"
-              style={[styles.pathDot, { left: a.x + (b.x - a.x) * t - 3, top: a.y + (b.y - a.y) * t - 3 }, !lit && styles.pathDotOff]}
-            />
-          );
-        });
-      })}
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={() => setOpenStage(null)}
+        onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      />
 
       {/* 마디 */}
       {list.map((s, i) => {
@@ -115,9 +110,9 @@ export default function AdventureScreen({ navigation }: Props) {
         const open = unlocked(s.id);
         const isCur = !hard && s.id === current.id;
         const boss = i === list.length - 1;
-        const size = boss ? 58 : 46;
+        const h = boss ? 46 : 38;
         return (
-          <View key={s.id} style={[styles.nodeWrap, { left: p.x - 60, top: p.y - size / 2 }]} pointerEvents="box-none">
+          <View key={s.id} style={[styles.nodeWrap, { left: p.x - 60, top: p.y - h / 2 }]} pointerEvents="box-none">
             {isCur && hero && (
               <View style={styles.heroOnMap} pointerEvents="none">
                 <Standing id={hero.id} height={56} maxWidth={52} />
@@ -129,15 +124,16 @@ export default function AdventureScreen({ navigation }: Props) {
                 onPress={() => setOpenStage(s.id)}
                 style={[
                   styles.node,
-                  { width: size, height: size, borderRadius: size / 2 },
+                  { width: boss ? 64 : 54, height: h },
                   boss && styles.nodeBoss,
-                  hard && styles.nodeHard,
                   st > 0 && styles.nodeClear,
+                  st > 0 && lamp,
+                  hard && styles.nodeHard,
                   !open && styles.nodeLocked,
                   openStage === s.id && styles.nodeOn,
                 ]}
               >
-                <Text style={[styles.nodeText, boss && { fontSize: 15 }]}>
+                <Text style={[styles.nodeText, boss && { fontSize: 16 }, st > 0 && { color: C.ink, textShadowRadius: 0 }]}>
                   {open ? `${ch.id}-${(i % 5) + 1}` : '?'}
                 </Text>
               </Pressable>
@@ -248,14 +244,14 @@ export default function AdventureScreen({ navigation }: Props) {
                 <>
                   <SceneButton
                     label="소탕 1"
-                    color="#8fb3ff"
+                    color={C.quiet}
                     disabled={busy || stamina.value < STAMINA_COST}
                     onPress={() => sweep(sel.id, 1)}
                     style={{ flex: 1 }}
                   />
                   <SceneButton
                     label="소탕 5"
-                    color="#8fb3ff"
+                    color={C.quiet}
                     disabled={busy || stamina.value < STAMINA_COST * 5}
                     onPress={() => sweep(sel.id, 5)}
                     style={{ flex: 1 }}
@@ -276,28 +272,30 @@ export default function AdventureScreen({ navigation }: Props) {
   );
 }
 
+/** 깬 스테이지: 불 켜진 등 */
+const lamp = grad('to bottom', '#fff3cf', '#e9a94c');
+
 const styles = StyleSheet.create({
-  pathDot: { position: 'absolute', width: 6, height: 6, backgroundColor: '#f7e3a8', borderWidth: 1, borderColor: '#4a3a1a' },
-  pathDotOff: { backgroundColor: '#8a8a9a', opacity: 0.6 },
   nodeWrap: { position: 'absolute', width: 120, alignItems: 'center' },
   heroOnMap: { position: 'absolute', bottom: '100%', marginBottom: -6 },
   node: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#3a3355',
-    borderWidth: 3,
-    borderColor: '#14121c',
+    backgroundColor: '#5a4a8c',
+    borderWidth: 2,
+    borderColor: '#a898e0',
+    borderRadius: 8,
   },
   nodeBoss: { backgroundColor: '#6a2430' },
   nodeHard: { borderColor: '#ff6a4a' },
   modeRow: { flexDirection: 'row', gap: 6, marginTop: 4 },
-  nodeClear: { backgroundColor: '#b07a2a' },
+  nodeClear: { backgroundColor: C.primary, borderColor: C.glow },
   nodeLocked: { backgroundColor: '#2a2833', opacity: 0.75 },
-  nodeOn: { borderColor: '#fff' },
+  nodeOn: { borderColor: '#fff', borderWidth: 3 },
   nodeText: { color: '#fff', fontWeight: '900', fontSize: 13, ...shadow },
   nodeName: { color: '#fff', fontSize: 11, fontWeight: '900', marginTop: 1, ...shadow },
   chapter: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18 },
-  chapterName: { color: '#fff', fontSize: 18, fontWeight: '900', ...shadow },
+  chapterName: { color: C.glow, fontSize: 18, fontWeight: '900', ...shadow },
   arrow: { color: '#fff', fontSize: 18, ...shadow },
   heroBtn: { position: 'absolute', left: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   heroName: { color: '#fff', fontWeight: '900', ...shadow },

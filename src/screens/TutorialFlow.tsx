@@ -1,17 +1,17 @@
 // 처음 시작 → 오프닝 스토리 → 튜토리얼 전투 → 우편(보급품) → 첫 모집 → 마무리 스토리 → 로비
 // 단계는 서버(profiles.tutorial)에 저장되어, 도중에 앱을 꺼도 이어서 진행돼요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, PullResult } from '../api';
 import { useGame } from '../game/GameContext';
-import { CHARACTER_BY_ID, RARITY_COLOR } from '../game/characters';
+import { CHARACTER_BY_ID } from '../game/characters';
 import { Mail, Reward, sumRewards } from '../game/economy';
-import { Portrait } from '../game/Portrait';
 import { STORY } from '../game/story';
 import BattleView from '../game/web/BattleView';
 import { Button, C, RewardChips } from '../ui';
-import { Scene, shadow, UiIcon } from '../scene';
+import { Scene, Shade, shadow, UiIcon } from '../scene';
+import PullReveal from './PullReveal';
 import StoryView from './StoryView';
 
 const TUTORIAL_HERO = 'c01';
@@ -129,7 +129,7 @@ function TutorialBattle({ onWin }: { onWin: () => void }) {
                   }}
                   style={{ flex: 1 }}
                 />
-                <Button label="넘어가기" color="#8fb3ff" onPress={onWin} style={{ flex: 1 }} />
+                <Button label="넘어가기" color={C.quiet} onPress={onWin} style={{ flex: 1 }} />
               </View>
             )}
           </View>
@@ -172,7 +172,7 @@ function MailStep({ busy, onDone }: { busy: boolean; onDone: () => void }) {
   };
 
   return (
-    <Scene bg="mail">
+    <Scene bg="mail" dim={0.5}>
     <SafeAreaView style={[styles.fill, styles.center]}>
       <Text style={styles.heading}>우편함</Text>
       <Text style={styles.sub}>성채에 도착한 보급품이에요.</Text>
@@ -217,7 +217,6 @@ function GachaStep({ onDone }: { onDone: (results: PullResult[], next: NonNullab
   const [error, setError] = useState<string | null>(null);
   const [ringing, setRinging] = useState(false);
   const swing = useRef(new Animated.Value(0)).current;
-  const [revealed, setRevealed] = useState(0);
 
   // 종이 살랑살랑
   useEffect(() => {
@@ -232,22 +231,6 @@ function GachaStep({ onDone }: { onDone: (results: PullResult[], next: NonNullab
     loop.start();
     return () => loop.stop();
   }, [phase, swing]);
-
-  // 결과 카드가 하나씩 뒤집힘
-  useEffect(() => {
-    if (phase !== 'result' || !res) return;
-    setRevealed(0);
-    const t = setInterval(() => {
-      setRevealed((n) => {
-        if (n >= res.results.length) {
-          clearInterval(t);
-          return n;
-        }
-        return n + 1;
-      });
-    }, 180);
-    return () => clearInterval(t);
-  }, [phase, res]);
 
   if (phase === 'story') return <StoryView key="s3" lines={STORY.beforeGacha} onDone={() => setPhase('bell')} />;
 
@@ -269,12 +252,13 @@ function GachaStep({ onDone }: { onDone: (results: PullResult[], next: NonNullab
     const rotate = swing.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] });
     return (
       <Scene bg="gacha">
-      <SafeAreaView style={[styles.fill, styles.center]}>
-        <Text style={styles.heading}>부름의 종</Text>
-        <Text style={styles.sub}>별빛이 닿은 영웅을 불러와요</Text>
+      <Shade side="bottom" height="45%" />
+      <SafeAreaView style={[styles.fill, styles.center, { justifyContent: 'flex-end', paddingBottom: 28 }]}>
         <Animated.View style={[styles.bell, { transform: [{ rotate }] }]}>
           <UiIcon name="gacha" size={170} />
         </Animated.View>
+        <Text style={styles.heading}>부름의 종</Text>
+        <Text style={styles.sub}>별빛이 닿은 영웅을 불러와요</Text>
         <Text style={styles.blessing}>첫 모집 축복 · 10회 무료 · SSR 1명 보장</Text>
         {error && <Text style={styles.errorText}>{error}</Text>}
         <Button
@@ -288,46 +272,11 @@ function GachaStep({ onDone }: { onDone: (results: PullResult[], next: NonNullab
     );
   }
 
-  const allShown = revealed >= res.results.length;
   return (
-    <Scene bg="gacha" dim={0.35}>
-    <SafeAreaView style={[styles.fill, styles.center]}>
-      <Text style={styles.heading}>모집 결과</Text>
-      <Pressable style={styles.grid} onPress={() => setRevealed(res.results.length)}>
-        {res.results.map((r, i) => {
-          const c = CHARACTER_BY_ID[r.character_id];
-          const open = i < revealed;
-          return (
-            <View
-              key={i}
-              style={[
-                styles.cell,
-                { borderColor: open ? RARITY_COLOR[r.rarity] : C.border },
-                open && r.rarity === 'SSR' && styles.ssrCell,
-              ]}
-            >
-              {open ? (
-                <>
-                  <Portrait id={r.character_id} size={52} />
-                  <Text style={[styles.rarity, { color: RARITY_COLOR[r.rarity] }]}>{r.rarity}</Text>
-                  <Text style={styles.cellName} numberOfLines={1}>
-                    {c?.name.split(' ').pop()}
-                  </Text>
-                </>
-              ) : (
-                <Text style={styles.back}>?</Text>
-              )}
-            </View>
-          );
-        })}
-      </Pressable>
-      <Button
-        label={allShown ? '계속' : '모두 보기'}
-        onPress={() => (allShown ? onDone(res.results, res.state) : setRevealed(res.results.length))}
-        style={{ alignSelf: 'stretch', marginHorizontal: 24 }}
-      />
-    </SafeAreaView>
-    </Scene>
+    <PullReveal
+      results={res.results}
+      footer={<Button label="계속" onPress={() => onDone(res.results, res.state)} style={{ flex: 1 }} />}
+    />
   );
 }
 
@@ -349,17 +298,17 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#211d33f2',
+    backgroundColor: '#17113af5',
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     padding: 20,
     gap: 12,
     alignItems: 'center',
   },
   row: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
   title: { color: C.primary, fontSize: 26, fontWeight: '900' },
-  heading: { color: C.text, fontSize: 24, fontWeight: '900', ...shadow },
+  heading: { color: C.glow, fontSize: 24, fontWeight: '900', ...shadow },
   sub: { color: '#dcd8ee', fontSize: 13, ...shadow },
   text: { color: C.text, fontSize: 14, textAlign: 'center', lineHeight: 21 },
   small: { color: C.sub, fontSize: 12, lineHeight: 18 },
@@ -377,19 +326,4 @@ const styles = StyleSheet.create({
   mailTitle: { color: C.text, fontWeight: '900', fontSize: 15 },
   bell: { alignItems: 'center', marginVertical: 24 },
   blessing: { color: C.primary, fontWeight: '800', ...shadow },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 380 },
-  cell: {
-    width: 66,
-    height: 96,
-    borderRadius: 10,
-    borderWidth: 2,
-    backgroundColor: C.panel,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 1,
-  },
-  ssrCell: { backgroundColor: '#3a2f14', shadowColor: '#f0b429', shadowOpacity: 0.9, shadowRadius: 10, elevation: 8 },
-  rarity: { fontSize: 11, fontWeight: '900' },
-  cellName: { color: C.text, fontSize: 11, fontWeight: '700' },
-  back: { color: C.sub, fontSize: 28, fontWeight: '900' },
 });

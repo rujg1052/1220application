@@ -86,9 +86,9 @@ export const CHARACTER_BY_ID: Record<string, CharacterDef> = Object.fromEntries(
 );
 
 export const RARITY_COLOR: Record<Rarity, string> = {
-  R: '#8aa0b8',
-  SR: '#b06ad9',
-  SSR: '#f0b429',
+  R: '#a9bdd6',
+  SR: '#c79bff',
+  SSR: '#ffc95e',
 };
 
 // 서버의 gacha_pull과 같은 값 (확률 공개용)

@@ -69,7 +69,7 @@ export default function CollectionScreen({ navigation }: Props) {
                 <SceneButton
                   small
                   label={selectedId === c.id ? '대표 캐릭터' : '대표로 정하기'}
-                  color="#8fb3ff"
+                  color={C.quiet}
                   disabled={selectedId === c.id}
                   onPress={() => select(c.id)}
                 />
@@ -163,5 +163,5 @@ const styles = StyleSheet.create({
   thumbOn: { transform: [{ translateY: -4 }] },
   thumbLv: { color: '#fff', fontSize: 10, fontWeight: '900', marginTop: 1, ...shadow },
   leader: { position: 'absolute', top: 2, left: 2, backgroundColor: C.primary, borderRadius: 3, paddingHorizontal: 3 },
-  leaderText: { color: '#1b1d2b', fontWeight: '900', fontSize: 9 },
+  leaderText: { color: C.ink, fontWeight: '900', fontSize: 9 },
 });

@@ -82,7 +82,7 @@ export default function AttendancePopup({ visible, onClose }: { visible: boolean
             {!p.att_claimed_today && (
               <Button label={busy ? '받는 중…' : '오늘 보상 받기'} onPress={claim} disabled={busy} style={{ flex: 1 }} />
             )}
-            <Button label="닫기" color="#8fb3ff" onPress={close} style={{ flex: p.att_claimed_today ? 1 : 0.6 }} />
+            <Button label="닫기" color={C.quiet} onPress={close} style={{ flex: p.att_claimed_today ? 1 : 0.6 }} />
           </View>
         </View>
       </View>
@@ -95,10 +95,10 @@ const styles = StyleSheet.create({
   box: {
     width: '100%',
     maxWidth: 400,
-    backgroundColor: '#211d33f2',
+    backgroundColor: '#17113af5',
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     padding: 16,
     gap: 10,
   },
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     minHeight: 76,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     backgroundColor: '#3a3452',
     alignItems: 'center',
     justifyContent: 'center',

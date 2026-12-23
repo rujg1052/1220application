@@ -3,19 +3,20 @@
 export type ArtImage = { src: number; w: number; h: number };
 
 export const BACKGROUNDS: Record<string, ArtImage> = {
-  "adventure": { src: require('../../art/backgrounds/adventure.png'), w: 1080, h: 2160 },
-  "detail": { src: require('../../art/backgrounds/detail.png'), w: 1080, h: 2160 },
-  "gacha": { src: require('../../art/backgrounds/gacha.png'), w: 1080, h: 2160 },
-  "lobby": { src: require('../../art/backgrounds/lobby.png'), w: 1080, h: 2160 },
+  "adventure": { src: require('../../art/backgrounds/adventure.png'), w: 540, h: 1200 },
+  "adventure2": { src: require('../../art/backgrounds/adventure2.png'), w: 540, h: 1200 },
+  "detail": { src: require('../../art/backgrounds/detail.png'), w: 540, h: 1200 },
+  "gacha": { src: require('../../art/backgrounds/gacha.png'), w: 540, h: 1200 },
+  "lobby": { src: require('../../art/backgrounds/lobby.png'), w: 540, h: 1200 },
   "mail": { src: require('../../art/backgrounds/mail.png'), w: 1080, h: 2160 },
   "missions": { src: require('../../art/backgrounds/missions.png'), w: 1080, h: 2160 },
-  "roster": { src: require('../../art/backgrounds/roster.png'), w: 1080, h: 2160 },
-  "story_dawn": { src: require('../../art/backgrounds/story_dawn.png'), w: 1080, h: 2160 },
-  "story_field": { src: require('../../art/backgrounds/story_field.png'), w: 1080, h: 2160 },
-  "story_fog": { src: require('../../art/backgrounds/story_fog.png'), w: 1080, h: 2160 },
-  "story_fort": { src: require('../../art/backgrounds/story_fort.png'), w: 1080, h: 2160 },
-  "story_night": { src: require('../../art/backgrounds/story_night.png'), w: 1080, h: 2160 },
-  "title": { src: require('../../art/backgrounds/title.png'), w: 1080, h: 2160 },
+  "roster": { src: require('../../art/backgrounds/roster.png'), w: 540, h: 1200 },
+  "story_dawn": { src: require('../../art/backgrounds/story_dawn.png'), w: 540, h: 1200 },
+  "story_field": { src: require('../../art/backgrounds/story_field.png'), w: 540, h: 1200 },
+  "story_fog": { src: require('../../art/backgrounds/story_fog.png'), w: 540, h: 1200 },
+  "story_fort": { src: require('../../art/backgrounds/story_fort.png'), w: 540, h: 1200 },
+  "story_night": { src: require('../../art/backgrounds/story_night.png'), w: 540, h: 1200 },
+  "title": { src: require('../../art/backgrounds/title.png'), w: 540, h: 1200 },
 };
 
 export const STANDING: Record<string, ArtImage> = {

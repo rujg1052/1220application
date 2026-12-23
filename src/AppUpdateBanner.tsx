@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   fill: { height: 8, backgroundColor: C.primary },
   row: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   btn: { backgroundColor: C.primary, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10 },
-  btnText: { color: '#1b1d2b', fontWeight: '900' },
+  btnText: { color: C.ink, fontWeight: '900' },
   ghost: { paddingVertical: 10, paddingHorizontal: 8 },
   ghostText: { color: C.sub, fontWeight: '700' },
 });

@@ -108,7 +108,7 @@ export default function HomeScreen({ navigation }: Props) {
   const mate = hero ? pickCompanion(hero.id, Object.keys(owned)) : null;
   const missionDot = state.missions.some((m) => !m.claimed && m.progress >= m.target);
   const standH = height * 0.58;
-  const feet = height * 0.11 + insets.bottom * 0.5; // 발 위치 (화면 아래에서)
+  const feet = height * 0.2; // 발 위치 (화면 아래에서)
 
   const poke = () => {
     if (hidden) return setHidden(false);
@@ -131,7 +131,7 @@ export default function HomeScreen({ navigation }: Props) {
       <Pressable style={StyleSheet.absoluteFill} onPress={poke} />
 
       {hero && mate && (
-        <View style={[styles.mate, { bottom: feet + height * 0.07, left: 8, width: width * 0.62 }]} pointerEvents="none">
+        <View style={[styles.mate, { bottom: feet + height * 0.035, left: 4, width: width * 0.62 }, talk?.who === mate && { zIndex: 2 }]} pointerEvents="none">
           {talk && talk.who === mate && (
             <View style={[styles.bubble, { marginBottom: 6, maxWidth: width * 0.62 }]}>
               <Text style={styles.bubbleText}>{talk.text}</Text>
@@ -144,14 +144,14 @@ export default function HomeScreen({ navigation }: Props) {
         </View>
       )}
       {hero ? (
-        <View style={[styles.stand, { bottom: feet }, mate && { paddingLeft: width * 0.3 }]} pointerEvents="none">
+        <View style={[styles.stand, { bottom: feet }, mate && { paddingLeft: width * 0.26 }]} pointerEvents="none">
           {talk && talk.who === hero.id && (
             <View style={[styles.bubble, { marginBottom: 6, maxWidth: width * 0.8 }]}>
               <Text style={styles.bubbleText}>{talk.text}</Text>
               <View style={styles.bubbleTail} />
             </View>
           )}
-          <Standing id={hero.id} height={standH} maxWidth={width * (mate ? 0.56 : 0.66)} />
+          <Standing id={hero.id} height={standH} maxWidth={width * (mate ? 0.52 : 0.6)} />
         </View>
       ) : (
         <View style={[styles.stand, { bottom: height * 0.4 }]} pointerEvents="none">
@@ -226,7 +226,7 @@ export default function HomeScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
-  logo: { color: C.primary, fontSize: 44, fontWeight: '900', letterSpacing: 6, ...shadow },
+  logo: { color: C.glow, fontSize: 44, fontWeight: '900', letterSpacing: 6, ...shadow },
   message: { color: '#e8e6f4', fontSize: 14, textAlign: 'center', lineHeight: 21, ...shadow },
   version: { position: 'absolute', color: '#ffffff88', fontSize: 10, ...shadow },
   versionInline: { color: '#ffffff70', fontSize: 9, ...shadow },
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fbf6e9',
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -250,15 +250,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#fbf6e9',
     borderRightWidth: 2,
     borderBottomWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     transform: [{ rotate: '45deg' }],
   },
   leftCol: { position: 'absolute', left: 8, gap: 14 },
   rightTop: { position: 'absolute', right: 8 },
-  rightCol: { position: 'absolute', right: 8, gap: 14, alignItems: 'center' },
-  plate: { position: 'absolute', left: 14, maxWidth: '62%' },
+  rightCol: { position: 'absolute', right: 8, flexDirection: 'row', gap: 4, alignItems: 'flex-end' },
+  plate: { position: 'absolute', left: 14, maxWidth: '46%' },
   mate: { position: 'absolute', alignItems: 'flex-start' },
   rarity: { fontWeight: '900', fontSize: 12, ...shadow },
-  heroName: { color: '#fff', fontSize: 20, fontWeight: '900', ...shadow },
+  heroName: { color: C.text, fontSize: 19, fontWeight: '900', ...shadow },
   heroSub: { color: '#e0def0', fontSize: 12, fontWeight: '700', marginTop: 1, ...shadow },
 });

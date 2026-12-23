@@ -1,19 +1,36 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
 import { Reward, rewardParts } from './game/economy';
 
+// 아르투아 색: 밤의 남보라 + 별등의 놋쇠빛. 글자는 순백 대신 양피지색
 export const C = {
-  bg: '#1b1d2b',
-  panel: '#272a3d',
-  panelLight: '#33374f',
-  border: '#454a6b',
-  text: '#f2f2f7',
-  sub: '#a3a8c3',
-  gem: '#5fd3f3',
-  primary: '#f0b429',
-  danger: '#e5534b',
-  ok: '#4cc38a',
+  bg: '#120e30',
+  panel: '#1d1742',
+  panelLight: '#2e2660',
+  border: '#574a8c',
+  text: '#fbf1dc',
+  sub: '#c0b6dc',
+  gem: '#7fd6f0',
+  primary: '#e9b95c',
+  /** 놋쇠보다 밝은 등불빛: 제목·테두리 */
+  glow: '#ffe3a3',
+  /** 보조 버튼 */
+  quiet: '#4a3f86',
+  /** 밝은 버튼 위 글자 */
+  ink: '#2a1a0c',
+  danger: '#f0707a',
+  ok: '#7be0a8',
 };
+
+/** 버튼 색에 맞는 글자색 */
+export const onColor = (color: string) => (color === C.quiet ? C.text : C.ink);
+
+/** 핵심 버튼의 놋쇠 광택 (앱과 웹에서 속성 이름이 다름) */
+export function grad(dir: string, ...stops: string[]): ViewStyle {
+  const v = `linear-gradient(${dir}, ${stops.join(', ')})`;
+  return (Platform.OS === 'web' ? { backgroundImage: v } : { experimental_backgroundImage: v }) as ViewStyle;
+}
+export const brass = grad('to bottom', '#ffe0a0', '#e9b95c 45%', '#d19a3e');
 
 export function Button({
   label,
@@ -38,10 +55,11 @@ export function Button({
         styles.button,
         small && styles.buttonSmall,
         { backgroundColor: disabled ? C.panelLight : color, opacity: pressed ? 0.75 : 1 },
+        !disabled && color === C.primary && brass,
         style,
       ]}
     >
-      <Text style={[styles.buttonText, small && { fontSize: 14 }, disabled && { color: C.sub }]}>{label}</Text>
+      <Text style={[styles.buttonText, small && { fontSize: 14 }, { color: onColor(color) }, disabled && { color: C.sub }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -63,10 +81,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
   },
   buttonSmall: { paddingVertical: 9, paddingHorizontal: 12 },
-  buttonText: { color: '#1b1d2b', fontSize: 17, fontWeight: '800' },
+  buttonText: { color: C.ink, fontSize: 17, fontWeight: '800' },
   gem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -170,7 +188,7 @@ export function Stars({ n, max = 3, size = 14, style }: { n: number; max?: numbe
   return (
     <Text style={[{ fontSize: size, letterSpacing: 1 }, style]}>
       {Array.from({ length: max }, (_, i) => (
-        <Text key={i} style={{ color: i < n ? C.primary : '#4a4e6a' }}>
+        <Text key={i} style={{ color: i < n ? C.primary : '#6a5f96' }}>
           ★
         </Text>
       ))}
@@ -210,10 +228,10 @@ const ui = StyleSheet.create({
   popup: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#211d33f2',
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#14121c',
+    backgroundColor: '#17113af5',
+    borderRadius: 12,
+    borderTopWidth: 2,
+    borderColor: C.primary,
     padding: 18,
     gap: 12,
     shadowColor: '#000',
@@ -221,5 +239,5 @@ const ui = StyleSheet.create({
     shadowRadius: 12,
     elevation: 10,
   },
-  popupTitle: { color: C.text, fontSize: 20, fontWeight: '900', textAlign: 'center' },
+  popupTitle: { color: C.glow, fontSize: 20, fontWeight: '900', textAlign: 'center' },
 });

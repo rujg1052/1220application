@@ -151,7 +151,7 @@ export default function DevPanel({
 
           {busy && <ActivityIndicator color={C.primary} />}
           {msg && <Text style={[styles.msg, { color: msg.ok ? '#7ee0a8' : '#ff8a80' }]}>{msg.text}</Text>}
-          <SceneButton label="닫기" color="#8fb3ff" onPress={close} />
+          <SceneButton label="닫기" color={C.quiet} onPress={close} />
         </View>
       </View>
     </Modal>
@@ -163,10 +163,10 @@ const styles = StyleSheet.create({
   box: {
     width: '100%',
     maxWidth: 400,
-    backgroundColor: '#211d33f2',
+    backgroundColor: '#17113af5',
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     padding: 16,
     gap: 10,
   },

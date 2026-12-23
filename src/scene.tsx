@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { BACKGROUNDS, PORTRAITS, STANDING, UI_ICONS } from './game/artIndex';
 import { useGame, useStamina } from './game/GameContext';
-import { C, Dot } from './ui';
+import { brass, C, Dot, onColor } from './ui';
 
 export type BgName =
   | 'lobby'
@@ -31,6 +31,7 @@ export type BgName =
   | 'roster'
   | 'detail'
   | 'adventure'
+  | 'adventure2'
   | 'missions'
   | 'mail'
   | `story_${string}`;
@@ -63,7 +64,7 @@ export function Scene({
   return (
     <View style={[styles.scene, style]}>
       {img && <Image source={img.src} style={styles.bgImage} resizeMode="cover" />}
-      {dim > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: '#05040a', opacity: dim }]} pointerEvents="none" />}
+      {dim > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0e0b26', opacity: dim }]} pointerEvents="none" />}
       {children}
     </View>
   );
@@ -285,13 +286,14 @@ export function SceneButton({
         styles.btn,
         small && styles.btnSmall,
         { backgroundColor: disabled ? '#3a3850' : color, opacity: pressed ? 0.8 : 1 },
+        !disabled && color === C.primary && brass,
         pressed && { transform: [{ translateY: 2 }] },
         style,
       ]}
     >
       <View style={styles.btnShine} pointerEvents="none" />
-      <Text style={[styles.btnText, small && { fontSize: 13 }, disabled && { color: '#8d8aa3' }]}>{label}</Text>
-      {sub ? <Text style={[styles.btnSub, disabled && { color: '#8d8aa3' }]}>{sub}</Text> : null}
+      <Text style={[styles.btnText, small && { fontSize: 13 }, { color: onColor(color) }, disabled && { color: '#8d8aa3' }]}>{label}</Text>
+      {sub ? <Text style={[styles.btnSub, { color: onColor(color) + 'cc' }, disabled && { color: '#8d8aa3' }]}>{sub}</Text> : null}
     </Pressable>
   );
 }
@@ -300,7 +302,7 @@ export function SceneButton({
 export function Chip({ label, on, onPress, dot }: { label: string; on: boolean; onPress: () => void; dot?: boolean }) {
   return (
     <Pressable onPress={onPress} hitSlop={4} style={[styles.chip, on && styles.chipOn]}>
-      <Text style={[styles.chipText, on && { color: '#1b1d2b', textShadowRadius: 0 }]}>{label}</Text>
+      <Text style={[styles.chipText, on && { color: C.ink, textShadowRadius: 0 }]}>{label}</Text>
       <Dot show={!!dot} />
     </Pressable>
   );
@@ -310,7 +312,7 @@ const styles = StyleSheet.create({
   scene: { flex: 1, backgroundColor: C.bg, overflow: 'hidden' },
   bgImage: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
   edge: { alignItems: 'center', minWidth: 52 },
-  edgeLabel: { color: '#fff', fontSize: 11, fontWeight: '900', marginTop: 1, ...shadow },
+  edgeLabel: { color: C.text, fontSize: 11, fontWeight: '900', marginTop: 1, ...shadow },
   foot: { position: 'absolute', backgroundColor: '#000000', opacity: 0.35 },
   top: {
     position: 'absolute',
@@ -325,11 +327,11 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   back: { padding: 2 },
-  title: { color: '#fff', fontSize: 17, fontWeight: '900', ...shadow },
+  title: { color: C.text, fontSize: 17, fontWeight: '900', ...shadow },
   titleSub: { color: '#d8d6e8', fontSize: 11, fontWeight: '700', ...shadow },
   coins: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   coin: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  coinText: { color: '#fff', fontSize: 13, fontWeight: '900', ...shadow },
+  coinText: { color: C.text, fontSize: 13, fontWeight: '900', ...shadow },
   coinSub: { color: '#bfe9cf', fontSize: 10, fontWeight: '800', ...shadow },
   btn: {
     paddingVertical: 12,
@@ -337,15 +339,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     borderRadius: 6,
     borderBottomWidth: 4,
     overflow: 'hidden',
   },
   btnSmall: { paddingVertical: 8, paddingHorizontal: 12 },
   btnShine: { position: 'absolute', left: 0, right: 0, top: 0, height: 3, backgroundColor: '#ffffff55' },
-  btnText: { color: '#1b1d2b', fontSize: 16, fontWeight: '900' },
-  btnSub: { color: '#1b1d2bcc', fontSize: 11, fontWeight: '800', marginTop: 1 },
+  btnText: { color: C.ink, fontSize: 16, fontWeight: '900' },
+  btnSub: { color: C.ink, fontSize: 11, fontWeight: '800', marginTop: 1 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 5,
@@ -391,7 +393,7 @@ const paper = StyleSheet.create({
   sheet: {
     backgroundColor: '#f3e6c4',
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     borderRadius: 3,
     paddingHorizontal: 12,
     paddingTop: 12,
@@ -410,6 +412,6 @@ const paper = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
   },
 });

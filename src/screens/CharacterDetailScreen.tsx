@@ -152,7 +152,7 @@ export default function CharacterDetailScreen({ route }: Props) {
           small
           label={selectedId === c.id ? '대표 캐릭터' : '대표로 정하기'}
           disabled={selectedId === c.id}
-          color="#8fb3ff"
+          color={C.quiet}
           onPress={() => select(c.id)}
           style={{ marginTop: 8, alignSelf: 'flex-start' }}
         />
@@ -264,7 +264,7 @@ export default function CharacterDetailScreen({ route }: Props) {
               경험치 +{gain.toLocaleString()} · 크레딧 {lvCost.toLocaleString()} 필요 (보유 {credits.toLocaleString()})
             </Text>
             <View style={styles.row}>
-              <SceneButton small label="자동 선택" color="#8fb3ff" onPress={autoFill} style={{ flex: 1 }} />
+              <SceneButton small label="자동 선택" color={C.quiet} onPress={autoFill} style={{ flex: 1 }} />
               <SceneButton
                 small
                 label="레벨업"
@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     backgroundColor: '#5a5670',
     alignItems: 'center',
     justifyContent: 'center',

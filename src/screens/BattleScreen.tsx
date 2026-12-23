@@ -158,7 +158,7 @@ export default function BattleScreen({ route, navigation }: Props) {
             ) : null}
             <View style={styles.buttons}>
               <Button label="다시 하기" onPress={start} style={{ flex: 1 }} />
-              <Button label="나가기" color="#8fb3ff" onPress={() => navigation.goBack()} style={{ flex: 1 }} />
+              <Button label="나가기" color={C.quiet} onPress={() => navigation.goBack()} style={{ flex: 1 }} />
             </View>
           </View>
         </View>
@@ -198,10 +198,10 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 360,
-    backgroundColor: '#211d33f2',
+    backgroundColor: '#17113af5',
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#14121c',
+    borderColor: '#0f0b26',
     padding: 22,
     gap: 10,
     alignItems: 'center',

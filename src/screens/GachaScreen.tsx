@@ -1,7 +1,7 @@
 // 모집: 별의 제단 위에 픽업 캐릭터가 크게 서 있는 장면.
 // 배너는 왼쪽 가장자리 아이콘, 확률은 오른쪽 아이콘, 모집 버튼은 아래에 떠 있음.
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, PullResult } from '../api';
 import { useGame } from '../game/GameContext';
@@ -10,6 +10,7 @@ import { PITY_HARD, PITY_POINTS } from '../game/economy';
 import { Portrait } from '../game/Portrait';
 import { Bar, C, Popup } from '../ui';
 import { EdgeIcon, Scene, SceneButton, Shade, shadow, Standing, TopBar, UiIcon } from '../scene';
+import PullReveal from './PullReveal';
 
 function remain(ends: string | null) {
   if (!ends) return '상시 모집';
@@ -28,6 +29,7 @@ export default function GachaScreen() {
   const [bannerId, setBannerId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<PullResult[] | null>(null);
+  const [pullNo, setPullNo] = useState(0); // 새로 뽑을 때마다 연출을 처음부터
   const [lastCount, setLastCount] = useState<1 | 10>(10);
   const [error, setError] = useState<string | null>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
@@ -54,7 +56,7 @@ export default function GachaScreen() {
   const pickup = banner.pickup_id ? CHARACTER_BY_ID[banner.pickup_id] : null;
   const gems = state.profile.gems;
   const ssrList = CHARACTERS.filter((c) => c.rarity === 'SSR');
-  const feet = height * 0.165;
+  const feet = height * 0.25;
 
   const pull = async (count: 1 | 10) => {
     setBusy(true);
@@ -64,6 +66,7 @@ export default function GachaScreen() {
       const r = await api.gachaPull(banner.id, count);
       apply(r.state);
       setResults(r.results);
+      setPullNo((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -91,16 +94,17 @@ export default function GachaScreen() {
       {/* 제단 위의 캐릭터 */}
       <View style={[styles.stand, { bottom: feet }]} pointerEvents="none">
         {pickup ? (
-          <Standing id={pickup.id} height={height * 0.5} maxWidth={width * 0.6} />
+          <Standing id={pickup.id} height={height * 0.46} maxWidth={width * 0.54} />
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
             {ssrList.map((c, i) => (
-              <Standing key={c.id} id={c.id} height={height * 0.4} maxWidth={width * 0.44} style={{ marginHorizontal: -width * 0.03, zIndex: i }} />
+              <Standing key={c.id} id={c.id} height={height * 0.4} maxWidth={width * 0.36} style={{ marginHorizontal: -width * 0.03, zIndex: i }} />
             ))}
           </View>
         )}
       </View>
 
+      <Shade side="top" height={insets.top + 230} />
       <TopBar title="모집" only={['gems']} />
 
       {/* 배너 이름 */}
@@ -168,7 +172,7 @@ export default function GachaScreen() {
             sub={`보석 ${GACHA_COST[1]}`}
             onPress={() => pull(1)}
             disabled={busy || gems < GACHA_COST[1]}
-            color="#8fb3ff"
+            color={C.quiet}
             style={{ flex: 1 }}
           />
           <SceneButton
@@ -186,13 +190,27 @@ export default function GachaScreen() {
         </View>
       )}
 
-      <Results
-        results={results}
-        onClose={() => setResults(null)}
-        again={() => pull(lastCount)}
-        againLabel={`${lastCount}회 더`}
-        canAgain={!busy && gems >= GACHA_COST[lastCount]}
-      />
+      <Modal visible={!!results} animationType="fade" onRequestClose={() => setResults(null)}>
+        {results && (
+          <PullReveal
+            key={pullNo}
+            results={results}
+            footer={
+              <>
+                <SceneButton
+                  label={`${lastCount}회 더`}
+                  sub={`보석 ${GACHA_COST[lastCount]}`}
+                  color={C.quiet}
+                  onPress={() => pull(lastCount)}
+                  disabled={busy || gems < GACHA_COST[lastCount]}
+                  style={{ flex: 1 }}
+                />
+                <SceneButton label="확인" onPress={() => setResults(null)} style={{ flex: 1 }} />
+              </>
+            }
+          />
+        )}
+      </Modal>
 
       <Popup visible={ratesOpen} title="확률 안내" onClose={() => setRatesOpen(false)}>
         {GACHA_RATES.map((r) => (
@@ -240,112 +258,13 @@ export default function GachaScreen() {
   );
 }
 
-/** 모집 결과: 제단 장면 위에서 카드가 하나씩 열림. 가장 높은 등급 캐릭터가 뒤에 섬 */
-function Results({
-  results,
-  onClose,
-  again,
-  againLabel,
-  canAgain,
-}: {
-  results: PullResult[] | null;
-  onClose: () => void;
-  again: () => void;
-  againLabel: string;
-  canAgain: boolean;
-}) {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const [revealed, setRevealed] = useState(0);
-  const flash = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!results) return;
-    setRevealed(0);
-    flash.setValue(1);
-    Animated.timing(flash, { toValue: 0, duration: 500, useNativeDriver: true }).start();
-    const t = setInterval(() => {
-      setRevealed((n) => {
-        if (n >= results.length) {
-          clearInterval(t);
-          return n;
-        }
-        return n + 1;
-      });
-    }, 160);
-    return () => clearInterval(t);
-  }, [results, flash]);
-
-  if (!results) return null;
-  const rank = { SSR: 3, SR: 2, R: 1 } as const;
-  const best = [...results].sort((a, b) => rank[b.rarity] - rank[a.rarity])[0];
-  const allShown = revealed >= results.length;
-  const card = Math.min((width - 40) / 5 - 6, 70);
-
-  return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Scene bg="gacha" dim={0.35}>
-        {allShown && best && (
-          <View style={[styles.stand, { bottom: height * 0.3 }]} pointerEvents="none">
-            <Standing id={best.character_id} height={height * 0.4} maxWidth={width * 0.5} />
-          </View>
-        )}
-        <Pressable style={[styles.resultWrap, { paddingTop: insets.top + 20 }]} onPress={() => setRevealed(results.length)}>
-          <Text style={styles.resultTitle}>모집 결과</Text>
-          <View style={{ flex: 1 }} />
-          <View style={styles.grid}>
-            {results.map((r, i) => {
-              const c = CHARACTER_BY_ID[r.character_id];
-              const open = i < revealed;
-              return (
-                <View
-                  key={i}
-                  style={[
-                    styles.resCard,
-                    { width: card, borderColor: open ? RARITY_COLOR[r.rarity] : '#ffffff30' },
-                    open && r.rarity === 'SSR' && styles.ssrCard,
-                  ]}
-                >
-                  {open && c ? (
-                    <>
-                      <Portrait id={c.id} size={card - 10} />
-                      <Text style={[styles.resRarity, { color: RARITY_COLOR[r.rarity] }]}>{r.rarity}</Text>
-                      <Text style={styles.resName} numberOfLines={1}>
-                        {c.name.split(' ').pop()}
-                      </Text>
-                      <Text style={[styles.resTag, { color: r.is_new ? C.primary : '#b9b6cc' }]}>{r.is_new ? 'NEW' : '재료+1'}</Text>
-                    </>
-                  ) : (
-                    <UiIcon name="gacha" size={card * 0.5} style={{ opacity: 0.5 }} />
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        </Pressable>
-        <View style={[styles.buttons, { paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }]}>
-          {allShown ? (
-            <>
-              <SceneButton label={againLabel} color="#8fb3ff" onPress={again} disabled={!canAgain} style={{ flex: 1 }} />
-              <SceneButton label="확인" onPress={onClose} style={{ flex: 1 }} />
-            </>
-          ) : (
-            <SceneButton label="모두 보기" onPress={() => setRevealed(results.length)} style={{ flex: 1 }} />
-          )}
-        </View>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff6d8', opacity: flash }]} pointerEvents="none" />
-      </Scene>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   stand: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   head: { position: 'absolute', left: 70, right: 70, alignItems: 'center', gap: 2 },
-  pickTag: { backgroundColor: C.danger, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 3, borderWidth: 1.5, borderColor: '#14121c', marginBottom: 4 },
+  pickTag: { backgroundColor: C.danger, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 3, borderWidth: 1.5, borderColor: '#0f0b26', marginBottom: 4 },
   pickTagText: { color: '#fff', fontWeight: '900', fontSize: 11, letterSpacing: 1 },
-  bannerName: { color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'center', ...shadow },
+  bannerName: { color: C.glow, fontSize: 22, fontWeight: '900', textAlign: 'center', ...shadow },
   sub: { color: '#dcd8ee', fontSize: 12, fontWeight: '700', ...shadow },
   pickNote: { color: C.primary, fontSize: 11, fontWeight: '800', marginTop: 2, textAlign: 'center', ...shadow },
   small: { color: '#cfcbe0', fontSize: 11, fontWeight: '700' },
@@ -364,20 +283,4 @@ const styles = StyleSheet.create({
   rateNote: { color: C.sub, fontSize: 12, lineHeight: 17 },
   pick: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch', backgroundColor: C.panelLight, borderRadius: 10, padding: 8 },
   pickName: { color: C.text, fontWeight: '900', fontSize: 16 },
-  resultWrap: { flex: 1, alignItems: 'center', paddingHorizontal: 12, paddingBottom: 16 },
-  resultTitle: { color: '#fff', fontSize: 24, fontWeight: '900', letterSpacing: 2, ...shadow },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
-  resCard: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderRadius: 6,
-    paddingVertical: 4,
-    minHeight: 96,
-    backgroundColor: '#140f24cc',
-  },
-  ssrCard: { backgroundColor: '#3a2f14ee', shadowColor: '#f0b429', shadowOpacity: 0.9, shadowRadius: 10, elevation: 8 },
-  resRarity: { fontWeight: '900', fontSize: 11, marginTop: 2 },
-  resName: { color: '#fff', fontSize: 10, fontWeight: '800' },
-  resTag: { fontSize: 9, fontWeight: '900' },
 });
