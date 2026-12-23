@@ -10,7 +10,10 @@ import { BattleState, createBattle, Input, MONSTER_STATS, step } from '../engine
 import { ART } from './artData';
 import { HARD_MUL, hardParSeconds, parSeconds } from '../economy';
 
-const T = 32; // 타일·프레임 크기(px)
+const T = 32; // 타일 크기(게임 안 단위). 캐릭터 그림 한 칸은 몇 px이든 이 크기에 맞춰 줄여 그림
+// 휴대폰 화면의 실제 픽셀 밀도로 그려야 고해상도 캐릭터 그림이 뭉개지지 않음 (최대 3배)
+const DPR = Math.min(3, Math.max(1, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1)));
+const HERO_SIZE = 46; // 주인공이 차지하는 크기(게임 안 단위, 타일 32보다 조금 크게)
 // 주인공 걷기 그림의 줄 순서 (art/heroes/<id>.png)
 // 8줄: 정면·반측면·측면·반측면 뒤·뒤 … / 4줄(옛 배치): 아래·왼쪽·오른쪽·위
 const DIRS8 = ['down', 'down_left', 'left', 'up_left', 'up', 'up_right', 'right', 'down_right'];
@@ -56,6 +59,7 @@ class BattleScene extends Phaser.Scene {
   private lastHeroHp = 0;
   private ended = false;
   private dirs: string[] = DIRS8;
+  private heroFrame = T;
 
   constructor() {
     super('battle');
@@ -71,7 +75,7 @@ class BattleScene extends Phaser.Scene {
   preload() {
     const { hero } = this.shared;
     this.load.spritesheet('tiles', ART.tiles, { frameWidth: T, frameHeight: T });
-    this.load.spritesheet(`hero`, (ART.heroes as Record<string, string>)[hero.id], { frameWidth: T, frameHeight: T });
+    this.load.image('hero-src', (ART.heroes as Record<string, string>)[hero.id]); // 한 칸 크기는 그림 너비 ÷ 4
     for (const k of ['s', 'b', 'k'] as const) {
       this.load.spritesheet(`mon-${k}`, (ART.monsters as Record<string, string>)[k], { frameWidth: T, frameHeight: T });
     }
@@ -90,6 +94,11 @@ class BattleScene extends Phaser.Scene {
 
     this.drawMap(stage);
 
+    // 주인공 그림: 가로 4칸, 칸은 정사각형 (32·48·96px 등 아무 크기)
+    const src = this.textures.get('hero-src').getSourceImage() as HTMLImageElement;
+    this.heroFrame = Math.floor(src.width / 4);
+    if (this.textures.exists('hero')) this.textures.remove('hero');
+    this.textures.addSpriteSheet('hero', src, { frameWidth: this.heroFrame, frameHeight: this.heroFrame });
     // 애니메이션: 그림이 8줄이면 8방향, 4줄이면 4방향
     const heroRows = Math.floor((this.textures.get('hero').frameTotal - 1) / 4);
     this.dirs = heroRows >= 8 ? DIRS8 : DIRS4;
@@ -111,7 +120,10 @@ class BattleScene extends Phaser.Scene {
     // 주인공
     const p = this.s.player;
     this.heroShadow = this.add.ellipse(p.x * T, p.y * T + 12, 20, 7, 0x000000, 0.3);
-    this.heroSprite = this.add.sprite(p.x * T, p.y * T, 'hero', this.dirs.indexOf('up') * 4).setOrigin(0.5, 0.6);
+    this.heroSprite = this.add
+      .sprite(p.x * T, p.y * T, 'hero', this.dirs.indexOf('up') * 4)
+      .setOrigin(0.5, 0.6)
+      .setScale((this.heroFrame === T ? T : HERO_SIZE) / this.heroFrame);
 
     // 몬스터
     for (const m of this.s.monsters) {
@@ -129,7 +141,8 @@ class BattleScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setBackgroundColor('#1d1a26');
     cam.setRoundPixels(true);
-    const fit = () => cam.setZoom(Math.max(1, Math.min(this.scale.width / (9.5 * T), this.scale.height / (11 * T))));
+    const fit = () =>
+      cam.setZoom(DPR * Math.max(1, Math.min(this.scale.width / DPR / (9.5 * T), this.scale.height / DPR / (11 * T))));
     fit();
     this.scale.on('resize', fit);
     cam.startFollow(this.heroSprite, true, 1, 1);
@@ -173,7 +186,7 @@ class BattleScene extends Phaser.Scene {
 
   private floatText(x: number, y: number, text: string, color: string) {
     const t = this.add
-      .text(x, y, text, { fontFamily: 'sans-serif', fontSize: '12px', fontStyle: 'bold', color, stroke: '#000', strokeThickness: 3 })
+      .text(x, y, text, { fontFamily: 'sans-serif', resolution: DPR, fontSize: '12px', fontStyle: 'bold', color, stroke: '#000', strokeThickness: 3 })
       .setOrigin(0.5)
       .setDepth(9000);
     this.tweens.add({ targets: t, y: y - 18, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
@@ -321,19 +334,21 @@ class UIScene extends Phaser.Scene {
 
   create() {
     this.input.addPointer(3);
-    const W = this.scale.width;
-    const H = this.scale.height;
+    // 화면 픽셀 밀도만큼 확대: 아래 좌표는 모두 CSS px 기준
+    this.cameras.main.setOrigin(0, 0).setZoom(DPR);
+    const W = (this.scale.width / DPR);
+    const H = (this.scale.height / DPR);
     const R = Math.min(W, H) * 0.13;
 
     // 상단: 체력·남은 적
     this.hpBar = this.add.graphics();
-    this.hpText = this.add.text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
+    this.hpText = this.add.text(0, 0, '', { fontFamily: 'sans-serif', resolution: DPR, fontSize: '12px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
     this.pointer = this.add.graphics();
     // 별 조건(서버 stage_finish와 같은 기준): 체력 50% 이상, 기준 시간 안에. 지키고 있으면 노란 별
-    const small = { fontFamily: 'sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#ffd34d', stroke: '#000', strokeThickness: 3 };
+    const small = { fontFamily: 'sans-serif', resolution: DPR, fontSize: '11px', fontStyle: 'bold', color: '#ffd34d', stroke: '#000', strokeThickness: 3 };
     this.starHp = this.add.text(W - 12, 31, '', small).setOrigin(1, 0.5);
     this.starTime = this.add.text(W - 12, 46, '', small).setOrigin(1, 0.5);
-    this.enemyText = this.add.text(W - 12, 14, '', { fontFamily: 'sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 0.5);
+    this.enemyText = this.add.text(W - 12, 14, '', { fontFamily: 'sans-serif', resolution: DPR, fontSize: '13px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 0.5);
 
     // 왼쪽 아래: 가상 조이스틱 (왼쪽 절반 어디서든 시작)
     const cx = R * 1.5;
@@ -349,9 +364,9 @@ class UIScene extends Phaser.Scene {
     // 오른쪽 아래: 스킬. 기본 공격은 사거리 안 적에게 자동으로 나감
     this.skillBtn = this.add.circle(W - R * 1.4, H - R * 1.4, R * 0.85, 0xb06ad9, 0.9).setStrokeStyle(3, 0x000000, 0.3);
     this.skillCd = this.add.graphics();
-    this.skillText = this.add.text(this.skillBtn.x, this.skillBtn.y, '', { fontFamily: 'sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#fff', align: 'center' }).setOrigin(0.5);
+    this.skillText = this.add.text(this.skillBtn.x, this.skillBtn.y, '', { fontFamily: 'sans-serif', resolution: DPR, fontSize: '13px', fontStyle: 'bold', color: '#fff', align: 'center' }).setOrigin(0.5);
 
-    const inCircle = (pt: Phaser.Input.Pointer, c: Phaser.GameObjects.Arc) => Phaser.Math.Distance.Between(pt.x, pt.y, c.x, c.y) <= c.radius * 1.15;
+    const inCircle = (pt: Phaser.Input.Pointer, c: Phaser.GameObjects.Arc) => Phaser.Math.Distance.Between((pt.x / DPR), (pt.y / DPR), c.x, c.y) <= c.radius * 1.15;
     const held = new Map<number, 'skill'>();
 
     this.input.on('pointerdown', (pt: Phaser.Input.Pointer) => {
@@ -359,18 +374,18 @@ class UIScene extends Phaser.Scene {
         held.set(pt.id, 'skill');
         this.shared.input.skill = true;
         this.skillBtn.setScale(0.92);
-      } else if (pt.x < this.scale.width * 0.5 && this.stick.pointerId === null) {
+      } else if ((pt.x / DPR) < (this.scale.width / DPR) * 0.5 && this.stick.pointerId === null) {
         this.stick.pointerId = pt.id;
-        this.stick.cx = pt.x;
-        this.stick.cy = pt.y;
-        this.stick.base.setPosition(pt.x, pt.y);
-        this.stick.knob.setPosition(pt.x, pt.y);
+        this.stick.cx = (pt.x / DPR);
+        this.stick.cy = (pt.y / DPR);
+        this.stick.base.setPosition((pt.x / DPR), (pt.y / DPR));
+        this.stick.knob.setPosition((pt.x / DPR), (pt.y / DPR));
       }
     });
     this.input.on('pointermove', (pt: Phaser.Input.Pointer) => {
       if (pt.id !== this.stick.pointerId) return;
-      const dx = pt.x - this.stick.cx;
-      const dy = pt.y - this.stick.cy;
+      const dx = (pt.x / DPR) - this.stick.cx;
+      const dy = (pt.y / DPR) - this.stick.cy;
       const len = Math.hypot(dx, dy);
       const max = this.stick.base.radius;
       const k = len > max ? max / len : 1;
@@ -399,8 +414,8 @@ class UIScene extends Phaser.Scene {
     // 화면 가운데 큰 글씨 (스테이지 이름, 클리어 등)
     const onBanner = (text: string, color: string) => {
       const label = this.add
-        .text(this.scale.width / 2, this.scale.height * 0.32, text, {
-          fontFamily: 'sans-serif',
+        .text((this.scale.width / DPR) / 2, (this.scale.height / DPR) * 0.32, text, {
+          fontFamily: 'sans-serif', resolution: DPR,
           fontSize: '26px',
           fontStyle: 'bold',
           color,
@@ -445,11 +460,11 @@ class UIScene extends Phaser.Scene {
       }
     }
     if (!best) return;
-    const W = this.scale.width;
-    const H = this.scale.height;
+    const W = (this.scale.width / DPR);
+    const H = (this.scale.height / DPR);
     // 주인공 화면 위치에서 적 쪽으로, 화면 가장자리(여백 28px)에 닿는 곳
-    const hx = (p.x * T - view.x) * cam.zoom;
-    const hy = (p.y * T - view.y) * cam.zoom;
+    const hx = ((p.x * T - view.x) * cam.zoom) / DPR;
+    const hy = ((p.y * T - view.y) * cam.zoom) / DPR;
     const a = Math.atan2(best.y - p.y, best.x - p.x);
     const cos = Math.cos(a);
     const sin = Math.sin(a);
@@ -469,7 +484,7 @@ class UIScene extends Phaser.Scene {
   update() {
     const s = this.shared.state;
     if (!s) return;
-    const W = this.scale.width;
+    const W = (this.scale.width / DPR);
     const p = s.player;
     const bw = Math.min(220, W * 0.5);
     this.hpBar.clear();
@@ -528,7 +543,8 @@ export default function BattleView({ heroId, stageId, attempt, hard = false, hpM
       parent: host.current,
       backgroundColor: '#1b1d2b',
       pixelArt: true,
-      scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+      // 실제 픽셀(CSS 크기 × DPR)로 그리고 1/DPR로 줄여 보여 줌
+      scale: { mode: Phaser.Scale.NONE, width: host.current.clientWidth * DPR, height: host.current.clientHeight * DPR, zoom: 1 / DPR },
       input: { activePointers: 4 },
       banner: false,
       scene: [],
@@ -537,7 +553,13 @@ export default function BattleView({ heroId, stageId, attempt, hard = false, hpM
     game.scene.add('ui', UIScene, false);
     (window as unknown as { __battle?: unknown }).__battle = { game, shared };
 
+    const onResize = () => {
+      if (host.current) game.scale.resize(host.current.clientWidth * DPR, host.current.clientHeight * DPR);
+    };
+    window.addEventListener('resize', onResize);
+
     return () => {
+      window.removeEventListener('resize', onResize);
       game.destroy(true);
     };
     // attempt가 바뀌면 처음부터 다시

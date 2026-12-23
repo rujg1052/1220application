@@ -20,14 +20,14 @@ export const BACKGROUNDS: Record<string, ArtImage> = {
 };
 
 export const STANDING: Record<string, ArtImage> = {
-  "c01": { src: require('../../art/standing/c01.png'), w: 600, h: 672 },
-  "c02": { src: require('../../art/standing/c02.png'), w: 600, h: 672 },
-  "c03": { src: require('../../art/standing/c03.png'), w: 600, h: 672 },
-  "c04": { src: require('../../art/standing/c04.png'), w: 624, h: 672 },
-  "c05": { src: require('../../art/standing/c05.png'), w: 600, h: 672 },
-  "c06": { src: require('../../art/standing/c06.png'), w: 600, h: 672 },
-  "c07": { src: require('../../art/standing/c07.png'), w: 600, h: 672 },
-  "c08": { src: require('../../art/standing/c08.png'), w: 600, h: 672 },
+  "c01": { src: require('../../art/standing/c01.png'), w: 432, h: 648 },
+  "c02": { src: require('../../art/standing/c02.png'), w: 480, h: 648 },
+  "c03": { src: require('../../art/standing/c03.png'), w: 472, h: 712 },
+  "c04": { src: require('../../art/standing/c04.png'), w: 472, h: 648 },
+  "c05": { src: require('../../art/standing/c05.png'), w: 496, h: 648 },
+  "c06": { src: require('../../art/standing/c06.png'), w: 472, h: 712 },
+  "c07": { src: require('../../art/standing/c07.png'), w: 448, h: 704 },
+  "c08": { src: require('../../art/standing/c08.png'), w: 464, h: 712 },
 };
 
 export const UI_ICONS: Record<string, ArtImage> = {
