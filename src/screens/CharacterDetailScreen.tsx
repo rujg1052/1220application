@@ -1,5 +1,6 @@
 // 캐릭터 육성: 대기실 장면에 캐릭터가 크게 서 있고, 오른쪽 가장자리 아이콘으로 정보·레벨·돌파·무기를 고름.
 // 내용은 칸 없이 아래쪽 그늘 위에 바로 놓임.
+import { affLevel, affProgress, bondOf, TIRED, TRAITS, useBond } from '../game/bond';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -71,6 +72,7 @@ export default function CharacterDetailScreen({ route }: Props) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [tab, setTab] = useState<Tab>('info');
+  useBond();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -194,6 +196,30 @@ export default function CharacterDetailScreen({ route }: Props) {
         </Text>
         <Text style={styles.small}>{c.skillDesc}</Text>
         <Text style={styles.small}>3돌파·6돌파마다 스킬 재사용 시간 10% 감소</Text>
+        {(() => {
+          const b = bondOf(c.id);
+          const tr = TRAITS[c.id];
+          const prog = affProgress(b.aff);
+          return (
+            <>
+              <Text style={[styles.panelTitle, { marginTop: 8 }]}>마음</Text>
+              <View style={styles.statRow}>
+                <Text style={styles.stat}>
+                  호감도 <Text style={{ color: '#ff8fb3' }}>{'♥'.repeat(affLevel(b.aff))}</Text>
+                  {prog ? ` (${prog[0]}/${prog[1]})` : ' (최대)'}
+                </Text>
+                <Text style={[styles.stat, b.fatigue >= TIRED && { color: '#ff9a7a' }]}>피로 {Math.round(b.fatigue)}</Text>
+              </View>
+              {tr && (
+                <View style={styles.statRow}>
+                  <Text style={styles.stat}>눈치 {tr.perceptive}</Text>
+                  <Text style={styles.stat}>표정 드러내기 {tr.expressive}</Text>
+                </View>
+              )}
+              <Text style={styles.small}>전투에 나가면 피로가 쌓이고 시간이 지나면 풀려요. 로비에서 말을 걸거나 함께 싸우면 호감도가 올라요.</Text>
+            </>
+          );
+        })()}
       </View>
         )}
         {tab === 'level' && (

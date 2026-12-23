@@ -5,6 +5,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
 import { api } from '../api';
 import { useGame } from '../game/GameContext';
+import { afterBattle } from '../game/bond';
 import { growthMul, parSeconds, Reward } from '../game/economy';
 import { STAGES } from '../game/stages';
 import BattleView from '../game/web/BattleView';
@@ -58,12 +59,13 @@ export default function BattleScreen({ route, navigation }: Props) {
       try {
         const res = await api.stageFinish(run, r.won, r.ms, r.hpPct);
         apply(res.state);
+        if (selectedId) afterBattle(selectedId, r.won);
         setPhase({ kind: 'result', ...r, stars: res.stars, reward: res.reward, refund: res.refund });
       } catch (e) {
         setPhase({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
       }
     },
-    [apply]
+    [apply, selectedId]
   );
 
   if (!selectedId) {

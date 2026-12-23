@@ -9,7 +9,7 @@ import type { RootStackParamList } from '../../App';
 import { useGame } from '../game/GameContext';
 import { CHARACTER_BY_ID, RARITY_COLOR } from '../game/characters';
 import { power } from '../game/economy';
-import { DEFAULT_GREETING, LOBBY_LINES } from '../game/story';
+import { affLevel, bondOf, lobbyLine, TIRED, useBond } from '../game/bond';
 import { Button, C } from '../ui';
 import { EdgeIcon, Scene, Shade, shadow, Standing, TopBar } from '../scene';
 import AppUpdateBanner from '../AppUpdateBanner';
@@ -34,7 +34,7 @@ export default function HomeScreen({ navigation }: Props) {
   const [attOpen, setAttOpen] = useState(false);
   const [hidden, setHidden] = useState(false); // UI 숨기고 캐릭터만 보기
   const [talk, setTalk] = useState<string | null>(null);
-  const talkIdx = useRef(0);
+  useBond();
   const talkTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const uiFade = useRef(new Animated.Value(1)).current;
   const autoOpened = useRef(false);
@@ -110,8 +110,7 @@ export default function HomeScreen({ navigation }: Props) {
   const poke = () => {
     if (hidden) return setHidden(false);
     if (!hero) return;
-    const lines = LOBBY_LINES[hero.id] ?? [DEFAULT_GREETING];
-    setTalk(lines[talkIdx.current++ % lines.length]);
+    setTalk(lobbyLine(hero.id, Object.keys(owned)));
     if (talkTimer.current) clearTimeout(talkTimer.current);
     talkTimer.current = setTimeout(() => setTalk(null), 3200);
   };
@@ -175,6 +174,15 @@ export default function HomeScreen({ navigation }: Props) {
                 Lv.{ho.level} · 전투력 {power(hero, ho).toLocaleString()} ›
               </Text>
             )}
+            {(() => {
+              const b = bondOf(hero.id);
+              return (
+                <Text style={styles.heroSub}>
+                  <Text style={{ color: '#ff8fb3' }}>{'♥'.repeat(affLevel(b.aff))}</Text>
+                  {'  '}피로 <Text style={{ color: b.fatigue >= TIRED ? '#ff9a7a' : '#e0def0' }}>{Math.round(b.fatigue)}</Text>
+                </Text>
+              );
+            })()}
           </Pressable>
         )}
 
