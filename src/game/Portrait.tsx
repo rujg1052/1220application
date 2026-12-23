@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { Image, View } from 'react-native';
-import { PORTRAITS, WEAPONS } from './artIndex';
+import { FACES, PORTRAITS, WEAPONS } from './artIndex';
 
 // art/portraits/·art/weapons/의 그림 (목록은 npm run art가 artIndex.ts로 만듦).
 // 파일을 바꾸거나 새 캐릭터 그림을 넣으면 push만으로 반영됩니다.
@@ -8,7 +8,7 @@ import { PORTRAITS, WEAPONS } from './artIndex';
 type Props = { id: string; size: number; locked?: boolean };
 
 function PortraitImpl({ id, size, locked }: Props) {
-  const img = PORTRAITS[id];
+  const img = FACES[id] ?? PORTRAITS[id]; // 일러스트에서 자른 얼굴이 있으면 그쪽
   if (!img) return <View style={{ width: size, height: size }} />;
   return (
     <Image
