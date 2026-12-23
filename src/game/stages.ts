@@ -7,6 +7,8 @@ export type StageDef = {
   chapter: number;
   name: string;
   map: string[];
+  /** 하드 스테이지면 몬스터 체력·공격 배율 */
+  hardMul?: number;
 };
 
 const CHAPTER1: Omit<StageDef, 'chapter'>[] = [

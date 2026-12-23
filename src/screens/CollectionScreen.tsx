@@ -1,12 +1,13 @@
 // 캐릭터: 대기실 장면에 고른 캐릭터가 크게 서 있고, 아래 가장자리에 보유 캐릭터 얼굴이 줄지어 있음.
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
 import { useGame } from '../game/GameContext';
 import { CHARACTER_BY_ID, CHARACTERS, RARITY_COLOR } from '../game/characters';
-import { MAX_BT, power } from '../game/economy';
+import { FRAG_RECRUIT, HARD_CHAR, MAX_BT, power } from '../game/economy';
+import { api } from '../api';
 import { Portrait } from '../game/Portrait';
 import { C, Dot, Stars } from '../ui';
 import { Chip, Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
@@ -15,7 +16,8 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Collection'>;
 type Sort = 'power' | 'rarity' | 'level';
 
 export default function CollectionScreen({ navigation }: Props) {
-  const { owned, selectedId, select } = useGame();
+  const { state, owned, selectedId, select, apply } = useGame();
+  const [busy, setBusy] = useState(false);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [sort, setSort] = useState<Sort>('power');
@@ -74,7 +76,36 @@ export default function CollectionScreen({ navigation }: Props) {
               </View>
             </>
           ) : (
-            <Text style={styles.meta}>아직 만나지 못했어요. 모집에서 만날 수 있어요.</Text>
+            <>
+              <Text style={styles.meta}>아직 만나지 못했어요. 모집에서 만날 수 있어요.</Text>
+              {state?.v3 && (
+                <>
+                  <Text style={styles.meta}>
+                    조각 {state.items['frag_' + c.id] ?? 0}/{FRAG_RECRUIT}
+                    {HARD_CHAR.includes(c.id) ? ' · 하드 스테이지에서 모아요' : ''}
+                  </Text>
+                  <View style={styles.actions}>
+                    <SceneButton
+                      small
+                      label="조각으로 영입"
+                      color="#c4b5fd"
+                      disabled={busy || (state.items['frag_' + c.id] ?? 0) < FRAG_RECRUIT}
+                      onPress={async () => {
+                        setBusy(true);
+                        try {
+                          const r = await api.fragUse(c.id);
+                          apply(r.state);
+                        } catch (e) {
+                          Alert.alert('영입할 수 없어요', e instanceof Error ? e.message : String(e));
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    />
+                  </View>
+                </>
+              )}
+            </>
           )}
         </View>
       )}

@@ -8,7 +8,7 @@ import { CHARACTER_BY_ID, CharacterDef } from '../characters';
 import { STAGES, StageDef } from '../stages';
 import { BattleState, createBattle, Input, MONSTER_STATS, step } from '../engine';
 import { ART } from './artData';
-import { parSeconds } from '../economy';
+import { HARD_MUL, hardParSeconds, parSeconds } from '../economy';
 
 const T = 32; // 타일·프레임 크기(px)
 // 주인공 걷기 그림의 줄 순서 (art/heroes/<id>.png)
@@ -31,6 +31,8 @@ type Props = {
   hpMul?: number;
   atkMul?: number;
   cdMul?: number;
+  /** 하드 스테이지 */
+  hard?: boolean;
   onFinish: (result: { won: boolean; ms: number; hpPct: number }) => Promise<void>;
   dom?: import('expo/dom').DOMProps;
 };
@@ -135,7 +137,7 @@ class BattleScene extends Phaser.Scene {
 
     this.scene.launch('ui', { shared: this.shared });
     this.scene.bringToTop('ui');
-    this.showBanner(`${stage.chapter}-${((stage.id - 1) % 5) + 1}  ${stage.name}`, '#ffffff');
+    this.showBanner(`${stage.hardMul ? '하드 ' : ''}${stage.chapter}-${((stage.id - 1) % 5) + 1}  ${stage.name}`, stage.hardMul ? '#ff9a7a' : '#ffffff');
   }
 
   private drawMap(stage: StageDef) {
@@ -477,7 +479,7 @@ class UIScene extends Phaser.Scene {
     this.hpText.setPosition(12 + bw / 2, 14).setText(`${this.shared.hero.name}  ${p.hp}/${p.maxHp}`);
     this.enemyText.setText(`남은 적 ${s.monsters.filter((m) => m.hp > 0).length}`);
     this.drawPointer(s);
-    const par = parSeconds(this.shared.stage.id);
+    const par = this.shared.stage.hardMul ? hardParSeconds(this.shared.stage.id) : parSeconds(this.shared.stage.id);
     const hpOk = p.hp * 2 >= p.maxHp;
     const timeOk = s.t <= par;
     this.starHp.setText(`${hpOk ? '★' : '☆'} 체력 50% 이상`).setColor(hpOk ? '#ffd34d' : '#9a98a8');
@@ -496,7 +498,7 @@ class UIScene extends Phaser.Scene {
   }
 }
 
-export default function BattleView({ heroId, stageId, attempt, hpMul = 1, atkMul = 1, cdMul = 1, onFinish }: Props) {
+export default function BattleView({ heroId, stageId, attempt, hard = false, hpMul = 1, atkMul = 1, cdMul = 1, onFinish }: Props) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -507,7 +509,8 @@ export default function BattleView({ heroId, stageId, attempt, hpMul = 1, atkMul
       atk: Math.round(base.atk * atkMul),
       skillCd: base.skillCd * cdMul,
     };
-    const stage = STAGES.find((s) => s.id === stageId) ?? STAGES[0];
+    const found = STAGES.find((s) => s.id === stageId) ?? STAGES[0];
+    const stage = hard ? { ...found, hardMul: HARD_MUL } : found;
     if (!host.current || !hero) return;
 
     const shared: Shared = {
@@ -539,7 +542,7 @@ export default function BattleView({ heroId, stageId, attempt, hpMul = 1, atkMul
     };
     // attempt가 바뀌면 처음부터 다시
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroId, stageId, attempt, hpMul, atkMul, cdMul]);
+  }, [heroId, stageId, attempt, hard, hpMul, atkMul, cdMul]);
 
   return (
     <div

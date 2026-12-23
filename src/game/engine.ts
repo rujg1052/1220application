@@ -96,7 +96,7 @@ export function createBattle(hero: CharacterDef, stage: StageDef): BattleState {
   let px = 1.5;
   let py = rows - 1.5;
   let nextId = 1;
-  const mul = 1 + (stage.id - 1) * 0.2;
+  const mul = (1 + (stage.id - 1) * 0.2) * (stage.hardMul ?? 1);
 
   for (let y = 0; y < rows; y++) {
     walls.push([]);

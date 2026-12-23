@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { setServerBonds } from './bond';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, ensureSession } from '../api';
 import { isServerConfigured } from '../config';
@@ -34,8 +35,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const loaded = useRef(false);
 
   const apply = useCallback((s: ServerState) => {
-    setState(s);
+    // 예전 함수(출석·우편 등)가 돌려준 상태엔 v3 칸이 없으니 앞의 값을 유지
+    setState((prev) =>
+      s.v3 || !prev?.v3 ? s : { ...s, v3: prev.v3, bonds: prev.bonds, pity: prev.pity, hard: prev.hard }
+    );
     setReceivedAt(Date.now());
+    setServerBonds(s.bonds, Date.now());
   }, []);
 
   const refresh = useCallback(async () => {

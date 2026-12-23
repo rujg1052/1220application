@@ -7,11 +7,12 @@ import type { RootStackParamList } from '../../App';
 import { api } from '../api';
 import { useGame, useStamina } from '../game/GameContext';
 import { CHARACTER_BY_ID } from '../game/characters';
-import { firstClearGems, parSeconds, power, Reward, STAMINA_COST, stageReward } from '../game/economy';
+import { firstClearGems, fragName, HARD_DAILY, HARD_STAMINA, hardChar, hardParSeconds, parSeconds, power, Reward, STAMINA_COST, stageReward } from '../game/economy';
 import { Portrait } from '../game/Portrait';
 import { CHAPTERS, STAGES } from '../game/stages';
 import { C, Popup, RewardChips, Stars } from '../ui';
-import { Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
+import { bondOf, TIRED } from '../game/bond';
+import { Chip, Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Adventure'>;
 
@@ -33,12 +34,18 @@ export default function AdventureScreen({ navigation }: Props) {
   const [sweepResult, setSweepResult] = useState<Reward | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openStage, setOpenStage] = useState<number | null>(null);
+  // 하드: 노멀 별 3개면 열림, 캐릭터 조각을 줌 (supabase/v3.sql 필요)
+  const [hardMode, setHardMode] = useState(false);
   const pulse = useRef(new Animated.Value(0)).current;
 
   const stars = (id: number) => state?.stages[String(id)] ?? 0;
-  const unlocked = (id: number) => id === 1 || stars(id - 1) > 0;
+  const normalOpen = (id: number) => id === 1 || stars(id - 1) > 0;
+  const hardInfo = (id: number) => state?.hard?.[String(id)] ?? { stars: 0, wins_today: 0 };
+  const hard = hardMode && !!state?.v3;
+  const unlocked = (id: number) => (hard ? stars(id) >= 3 : normalOpen(id));
+  const shownStars = (id: number) => (hard ? hardInfo(id).stars : stars(id));
   // 지금 도전할 곳: 열렸지만 아직 못 깬 첫 스테이지 (모두 깼으면 마지막)
-  const current = STAGES.find((s) => unlocked(s.id) && stars(s.id) === 0) ?? STAGES[STAGES.length - 1];
+  const current = STAGES.find((s) => normalOpen(s.id) && stars(s.id) === 0) ?? STAGES[STAGES.length - 1];
   const [chapter, setChapter] = useState(current.chapter);
 
   useEffect(() => {
@@ -104,9 +111,9 @@ export default function AdventureScreen({ navigation }: Props) {
       {/* 마디 */}
       {list.map((s, i) => {
         const p = pos(i);
-        const st = stars(s.id);
+        const st = shownStars(s.id);
         const open = unlocked(s.id);
-        const isCur = s.id === current.id;
+        const isCur = !hard && s.id === current.id;
         const boss = i === list.length - 1;
         const size = boss ? 58 : 46;
         return (
@@ -124,6 +131,7 @@ export default function AdventureScreen({ navigation }: Props) {
                   styles.node,
                   { width: size, height: size, borderRadius: size / 2 },
                   boss && styles.nodeBoss,
+                  hard && styles.nodeHard,
                   st > 0 && styles.nodeClear,
                   !open && styles.nodeLocked,
                   openStage === s.id && styles.nodeOn,
@@ -151,7 +159,14 @@ export default function AdventureScreen({ navigation }: Props) {
         </Pressable>
         <View style={{ alignItems: 'center' }}>
           <Text style={styles.chapterName}>{ch.name}</Text>
-          {!chapterOpen && <Text style={styles.small}>앞 장을 클리어하면 열려요</Text>}
+          {!hard && !chapterOpen && <Text style={styles.small}>앞 장을 클리어하면 열려요</Text>}
+          {state.v3 && (
+            <View style={styles.modeRow}>
+              <Chip label="노멀" on={!hardMode} onPress={() => { setHardMode(false); setOpenStage(null); }} />
+              <Chip label="하드" on={hardMode} onPress={() => { setHardMode(true); setOpenStage(null); }} />
+            </View>
+          )}
+          {hard && <Text style={styles.small}>노멀 별 3개면 열려요 · 캐릭터 조각 · 하루 {HARD_DAILY}번</Text>}
         </View>
         <Pressable
           disabled={chIdx >= CHAPTERS.length - 1}
@@ -169,6 +184,7 @@ export default function AdventureScreen({ navigation }: Props) {
           <View>
             <Text style={styles.heroName}>{hero.name}</Text>
             <Text style={styles.small}>전투력 {power(hero, owned[hero.id]).toLocaleString()} · 바꾸기 ›</Text>
+            {bondOf(hero.id).fatigue >= TIRED && <Text style={[styles.small, { color: '#ff9a7a' }]}>지쳐 있어요 · 공격력 -10%</Text>}
           </View>
         </Pressable>
       )}
@@ -182,9 +198,34 @@ export default function AdventureScreen({ navigation }: Props) {
           <Shade side="bottom" height={height * 0.42} opacity={0.97} />
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 14 }]}>
             <View style={styles.sheetHead}>
-              <Text style={styles.sheetName}>{sel.name}</Text>
-              <Stars n={stars(sel.id)} size={16} style={shadow} />
+              <Text style={styles.sheetName}>{hard ? '하드 · ' : ''}{sel.name}</Text>
+              <Stars n={shownStars(sel.id)} size={16} style={shadow} />
             </View>
+            {hard ? (
+              <>
+                <Text style={styles.small}>
+                  별 조건: ① 클리어 ② 체력 50% 이상 ③ {hardParSeconds(sel.id)}초 안에 · 적이 1.6배 강해요
+                </Text>
+                <View style={{ alignItems: 'flex-start' }}>
+                  <RewardChips reward={{ credits: 500 + 100 * sel.id, items: { ['frag_' + hardChar(sel.id)]: 2, snack: 1 } }} size="s" />
+                </View>
+                <Text style={[styles.small, { color: '#c4b5fd' }]}>
+                  {fragName(hardChar(sel.id))} 조각 · 별 3개면 3개 · 오늘 {hardInfo(sel.id).wins_today}/{HARD_DAILY}
+                </Text>
+                {error && <Text style={styles.error}>{error}</Text>}
+                <View style={styles.row}>
+                  <SceneButton
+                    label="출격"
+                    sub={`스태미나 ${HARD_STAMINA}`}
+                    color="#ff9a7a"
+                    disabled={!hero || stamina.value < HARD_STAMINA || hardInfo(sel.id).wins_today >= HARD_DAILY}
+                    onPress={() => navigation.navigate('Battle', { stageId: sel.id, hard: true })}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </>
+            ) : (
+            <>
             <Text style={styles.small}>별 조건: ① 클리어 ② 체력 50% 이상 ③ {parSeconds(sel.id)}초 안에</Text>
             <View style={{ alignItems: 'flex-start' }}>
               <RewardChips reward={stageReward(sel.id)} size="s" />
@@ -222,6 +263,8 @@ export default function AdventureScreen({ navigation }: Props) {
                 </>
               )}
             </View>
+            </>
+            )}
           </View>
         </>
       )}
@@ -246,6 +289,8 @@ const styles = StyleSheet.create({
     borderColor: '#14121c',
   },
   nodeBoss: { backgroundColor: '#6a2430' },
+  nodeHard: { borderColor: '#ff6a4a' },
+  modeRow: { flexDirection: 'row', gap: 6, marginTop: 4 },
   nodeClear: { backgroundColor: '#b07a2a' },
   nodeLocked: { backgroundColor: '#2a2833', opacity: 0.75 },
   nodeOn: { borderColor: '#fff' },

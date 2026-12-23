@@ -53,6 +53,8 @@ const SERVER_ERRORS: Record<string, string> = {
   'invalid run': '전투 기록이 확인되지 않았어요.',
   'too fast': '클리어 기록이 확인되지 않았어요.',
   'not signed in': '로그인이 필요해요.',
+  'hard limit': '이 하드 스테이지는 오늘 3번 다 깼어요. 내일 다시 와요.',
+  'invalid character': '그 캐릭터로는 할 수 없어요.',
   'dev too many tries': '비밀번호를 여러 번 틀렸어요. 1시간 뒤에 다시 해 주세요.',
   'dev passcode not set': '서버에 개발자 비밀번호가 아직 없어요 (supabase/dev.sql 실행 필요).',
   'dev wrong passcode': '비밀번호가 틀렸어요.',
@@ -69,21 +71,63 @@ function friendly(message: string): string {
   return message;
 }
 
+class RpcError extends Error {
+  missing: boolean;
+  constructor(raw: string) {
+    super(friendly(raw));
+    this.missing = raw.includes('Could not find the function');
+  }
+}
+
 async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-  if (useMock) return (await mockRpc(name, args)) as T;
+  if (useMock) {
+    try {
+      return (await mockRpc(name, args)) as T;
+    } catch (e) {
+      throw new RpcError(e instanceof Error ? e.message : String(e));
+    }
+  }
   const { data, error } = await supabase().rpc(name, args);
-  if (error) throw new Error(friendly(error.message));
+  if (error) throw new RpcError(error.message);
   return data as T;
 }
+
+/**
+ * 서버에 supabase/v3.sql이 실행돼 있으면 새 함수(_v3)를, 아니면 예전 함수를 씀.
+ * 한 번 없다고 확인되면 이 실행 동안은 바로 예전 함수로.
+ */
+export let serverV3: boolean | null = null;
+async function rpc3<T>(name: string, args: Record<string, unknown>, old?: () => Promise<T>): Promise<T> {
+  if (serverV3 === false) {
+    if (old) return old();
+    throw new Error(V3_NEEDED);
+  }
+  try {
+    const r = await rpc<T>(name, args);
+    serverV3 = true;
+    return r;
+  } catch (e) {
+    if (e instanceof RpcError && e.missing) {
+      serverV3 = false;
+      if (old) return old();
+      throw new Error(V3_NEEDED);
+    }
+    throw e;
+  }
+}
+const V3_NEEDED = '서버가 아직 새 버전이 아니에요 (supabase/v3.sql 실행 필요).';
 
 type WithState = { state: ServerState };
 
 export const api = {
-  getState: () => rpc<ServerState>('get_state'),
+  getState: () => rpc3<ServerState>('get_state_v3', {}, () => rpc<ServerState>('get_state')),
   attendance: () => rpc<WithState & { day: number; reward: Reward }>('claim_attendance'),
-  stageStart: (stage: number) => rpc<WithState & { run_id: number }>('stage_start', { p_stage: stage }),
+  stageStart: (stage: number, char: string, hard = false) =>
+    rpc3<WithState & { run_id: number }>('stage_start_v3', { p_stage: stage, p_char: char, p_hard: hard }, hard
+      ? undefined
+      : () => rpc<WithState & { run_id: number }>('stage_start', { p_stage: stage })),
   stageFinish: (run: number, won: boolean, clearMs: number, hpPct: number) =>
-    rpc<
+    rpc3<
       WithState & {
         won: boolean;
         stars?: number;
@@ -92,17 +136,29 @@ export const api = {
         reward?: Reward;
         refund?: number;
         expired?: boolean;
+        aff_gems?: number;
       }
-    >('stage_finish', {
+    >('stage_finish_v3', {
       p_run: run,
       p_won: won,
       p_clear_ms: Math.round(clearMs),
       p_hp_pct: Math.round(hpPct),
-    }),
+    }, () => rpc('stage_finish', {
+      p_run: run,
+      p_won: won,
+      p_clear_ms: Math.round(clearMs),
+      p_hp_pct: Math.round(hpPct),
+    })),
   stageSweep: (stage: number, times: number) =>
     rpc<WithState & { reward: Reward }>('stage_sweep', { p_stage: stage, p_times: times }),
   gachaPull: (banner: string, count: 1 | 10) =>
-    rpc<WithState & { results: PullResult[] }>('gacha_pull', { p_banner: banner, p_count: count }),
+    rpc3<WithState & { results: PullResult[] }>('gacha_pull_v3', { p_banner: banner, p_count: count }, () =>
+      rpc('gacha_pull', { p_banner: banner, p_count: count })
+    ),
+  bondTap: (char: string) =>
+    rpc3<{ counted: boolean; aff_gems?: number; state?: ServerState }>('bond_tap', { p_char: char }),
+  bondRest: (char: string) => rpc3<WithState>('bond_rest', { p_char: char }),
+  fragUse: (char: string) => rpc3<WithState & { recruited: boolean }>('frag_use', { p_char: char }),
   gachaExchange: (banner: string, char: string) =>
     rpc<WithState & { character_id: string; is_new: boolean }>('gacha_exchange', {
       p_banner: banner,
@@ -131,4 +187,4 @@ export const devApi = {
   grant: (reward: Reward, char?: string) => rpc<WithState>('dev_grant', { p_reward: reward, p_char: char ?? null }),
 };
 
-export type PullResult = { character_id: string; rarity: Rarity; is_new: boolean };
+export type PullResult = { character_id: string; rarity: Rarity; is_new: boolean; pity?: boolean };

@@ -20,7 +20,7 @@ export type RootStackParamList = {
   Gacha: undefined;
   Collection: undefined;
   Adventure: undefined;
-  Battle: { stageId: number };
+  Battle: { stageId: number; hard?: boolean };
   CharacterDetail: { id: string };
   Missions: undefined;
   Mail: undefined;

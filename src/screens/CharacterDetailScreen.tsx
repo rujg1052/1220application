@@ -1,6 +1,7 @@
 // 캐릭터 육성: 대기실 장면에 캐릭터가 크게 서 있고, 오른쪽 가장자리 아이콘으로 정보·레벨·돌파·무기를 고름.
 // 내용은 칸 없이 아래쪽 그늘 위에 바로 놓임.
 import { affLevel, affProgress, bondOf, TIRED, TRAITS, useBond } from '../game/bond';
+import { FRAG_SHARD } from '../game/economy';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -216,7 +217,28 @@ export default function CharacterDetailScreen({ route }: Props) {
                   <Text style={styles.stat}>표정 드러내기 {tr.expressive}</Text>
                 </View>
               )}
-              <Text style={styles.small}>전투에 나가면 피로가 쌓이고 시간이 지나면 풀려요. 로비에서 말을 걸거나 함께 싸우면 호감도가 올라요.</Text>
+              <Text style={styles.small}>
+                전투에 나가면 피로가 쌓이고 1시간에 12씩 풀려요. 피로 {TIRED} 이상이면 공격력 -10%.
+                로비에서 말을 걸거나 함께 싸우면 호감도가 올라요{state.v3 ? ' (♥ 단계마다 보석)' : ''}.
+              </Text>
+              {state.v3 && (
+                <View style={[styles.statRow, { alignItems: 'center' }]}>
+                  <SceneButton
+                    small
+                    label={`간식 주기 (${items.snack ?? 0})`}
+                    color="#f9a8d4"
+                    disabled={busy || (items.snack ?? 0) < 1 || b.fatigue < 1}
+                    onPress={() => run(() => api.bondRest(c.id), '간식을 먹고 기운을 차렸어요! (피로 -50)')}
+                  />
+                  <SceneButton
+                    small
+                    label={`조각 ${items['frag_' + c.id] ?? 0}/${FRAG_SHARD} → 돌파 재료`}
+                    color="#c4b5fd"
+                    disabled={busy || (items['frag_' + c.id] ?? 0) < FRAG_SHARD}
+                    onPress={() => run(() => api.fragUse(c.id), '조각을 모아 돌파 재료 1개를 만들었어요.')}
+                  />
+                </View>
+              )}
             </>
           );
         })()}

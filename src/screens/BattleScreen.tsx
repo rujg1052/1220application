@@ -5,8 +5,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
 import { api } from '../api';
 import { useGame } from '../game/GameContext';
-import { afterBattle } from '../game/bond';
-import { growthMul, parSeconds, Reward } from '../game/economy';
+import { afterBattle, bondOf, TIRED } from '../game/bond';
+import { growthMul, hardChar, fragName, hardParSeconds, parSeconds, Reward, TIRED_ATK } from '../game/economy';
 import { STAGES } from '../game/stages';
 import BattleView from '../game/web/BattleView';
 import { Button, C, RewardChips, Stars } from '../ui';
@@ -17,25 +17,32 @@ type Phase =
   | { kind: 'starting' }
   | { kind: 'playing'; runId: number }
   | { kind: 'sending' }
-  | { kind: 'result'; won: boolean; ms: number; hpPct: number; stars?: number; reward?: Reward; refund?: number }
+  | { kind: 'result'; won: boolean; ms: number; hpPct: number; stars?: number; reward?: Reward; refund?: number; affGems?: number }
   | { kind: 'error'; message: string };
 
 export default function BattleScreen({ route, navigation }: Props) {
   const { selectedId, owned, apply } = useGame();
   const stage = STAGES.find((s) => s.id === route.params.stageId) ?? STAGES[0];
+  const hard = !!route.params.hard;
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' });
   const runRef = useRef<number | null>(null);
 
   const o = selectedId ? owned[selectedId] : undefined;
   // 전투 중 성장 정보가 바뀌어도 배율은 시작 때 값으로 고정
-  const [mul] = useState(() => growthMul(o ?? { level: 1, breakthrough: 0, weapon_level: 0 }));
+  const [tired] = useState(() => !!selectedId && bondOf(selectedId).fatigue >= TIRED);
+  const [mul] = useState(() => {
+    const m = growthMul(o ?? { level: 1, breakthrough: 0, weapon_level: 0 });
+    // 지친 캐릭터는 공격력 -10%
+    return tired ? { ...m, atk: m.atk * TIRED_ATK } : m;
+  });
 
   // 출격: 서버가 스태미나를 쓰고 전투 번호를 줌
   const start = useCallback(async () => {
     setPhase({ kind: 'starting' });
     try {
-      const r = await api.stageStart(stage.id);
+      if (!selectedId) throw new Error('출전할 캐릭터가 없어요.');
+      const r = await api.stageStart(stage.id, selectedId, hard);
       apply(r.state);
       runRef.current = r.run_id;
       setAttempt((a) => a + 1);
@@ -43,7 +50,7 @@ export default function BattleScreen({ route, navigation }: Props) {
     } catch (e) {
       setPhase({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
-  }, [stage.id, apply]);
+  }, [stage.id, apply, selectedId, hard]);
 
   useEffect(() => {
     start();
@@ -60,7 +67,7 @@ export default function BattleScreen({ route, navigation }: Props) {
         const res = await api.stageFinish(run, r.won, r.ms, r.hpPct);
         apply(res.state);
         if (selectedId) afterBattle(selectedId, r.won);
-        setPhase({ kind: 'result', ...r, stars: res.stars, reward: res.reward, refund: res.refund });
+        setPhase({ kind: 'result', ...r, stars: res.stars, reward: res.reward, refund: res.refund, affGems: res.aff_gems });
       } catch (e) {
         setPhase({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
       }
@@ -92,6 +99,7 @@ export default function BattleScreen({ route, navigation }: Props) {
         <BattleView
           heroId={selectedId}
           stageId={stage.id}
+          hard={hard}
           attempt={attempt}
           hpMul={mul.hp}
           atkMul={mul.atk}
@@ -105,6 +113,7 @@ export default function BattleScreen({ route, navigation }: Props) {
         <Pressable onPress={leave} style={styles.exit} hitSlop={10}>
           <Text style={styles.exitText}>✕</Text>
         </Pressable>
+        {tired && <Text style={styles.tired}>지쳐 있어서 공격력 -10%</Text>}
       </SafeAreaView>
 
       {(phase.kind === 'starting' || phase.kind === 'sending') && (
@@ -137,11 +146,13 @@ export default function BattleScreen({ route, navigation }: Props) {
               <>
                 <Stars n={phase.stars} size={34} />
                 <Text style={styles.small}>
-                  ① 클리어 ② 체력 50% 이상 ③ {parSeconds(stage.id)}초 안에
+                  ① 클리어 ② 체력 50% 이상 ③ {hard ? hardParSeconds(stage.id) : parSeconds(stage.id)}초 안에
                 </Text>
               </>
             )}
             {phase.reward && <RewardChips reward={phase.reward} />}
+            {phase.affGems ? <Text style={[styles.small, { color: '#ff8fb3' }]}>♥ 호감도 단계가 올라 보석 {phase.affGems}를 받았어요!</Text> : null}
+            {hard && phase.won ? <Text style={styles.small}>{fragName(hardChar(stage.id))} 조각은 캐릭터 정보에서 쓸 수 있어요.</Text> : null}
             {!phase.won && phase.refund ? (
               <Text style={styles.small}>스태미나 {phase.refund}를 돌려받았어요. 캐릭터를 키우고 다시 도전해요!</Text>
             ) : null}
@@ -171,6 +182,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   exitText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  tired: { marginLeft: 10, marginTop: 6, color: '#ff9a7a', fontSize: 11, fontWeight: '800', textShadowColor: '#000', textShadowRadius: 3 },
   overlay: {
     position: 'absolute',
     left: 0,

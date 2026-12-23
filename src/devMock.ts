@@ -8,6 +8,8 @@ export const useMock =
 const now = () => new Date().toISOString();
 // 주소에 &tut 를 붙이면 처음 시작(튜토리얼)부터 미리보기
 const tut = useMock && location.search.includes('tut');
+// 주소에 &old 를 붙이면 v3.sql을 아직 안 돌린 서버처럼 (새 함수 없음)
+const old = useMock && location.search.includes('old');
 
 const state: ServerState = {
   now: now(),
@@ -31,7 +33,7 @@ const state: ServerState = {
     { items: { wmat: 3 } },
     { gems: 500 },
   ],
-  items: { exp_s: 23, exp_m: 6, wmat: 4 },
+  items: { exp_s: 23, exp_m: 6, wmat: 4, snack: 2, frag_c02: 12, frag_c08: 27 },
   characters: tut ? [] : [
     { id: 'c01', count: 3, level: 12, exp: 120, breakthrough: 1, shards: 1, weapon_level: 0 },
     { id: 'c02', count: 1, level: 5, exp: 0, breakthrough: 0, shards: 0, weapon_level: 0 },
@@ -53,6 +55,14 @@ const state: ServerState = {
     { id: 'pickup_c07', name: '용기사 카이 픽업', kind: 'pickup', pickup_id: 'c07', ends_at: new Date(Date.now() + 9 * 86400000).toISOString(), points: 137 },
     { id: 'standard', name: '상시 모집', kind: 'standard', pickup_id: null, ends_at: null, points: 40 },
   ],
+  ...(old
+    ? {}
+    : {
+        v3: true,
+        bonds: { c01: { aff: 12, fatigue: 80, taps: 0 }, c07: { aff: 35, fatigue: 10, taps: 0 } },
+        pity: { pickup_c07: { count: 63, guarantee: true } },
+        hard: { '1': { stars: 2, wins_today: 1 } },
+      }),
 };
 
 const mails: Mail[] = [
@@ -68,12 +78,84 @@ const mails: Mail[] = [
 ];
 
 let devUnlocked = false;
+let mockRun: { char: string; hard: boolean; stage: number } | null = null;
 
 export async function mockRpc(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 150));
   const snap = () => JSON.parse(JSON.stringify({ ...state, now: now() })) as ServerState;
   const s = snap();
+  if (old && (name.endsWith('_v3') || name.startsWith('bond_') || name === 'frag_use')) {
+    throw new Error(`Could not find the function public.${name}`);
+  }
+  const bond = (id: string, aff: number, fat: number) => {
+    const b = (state.bonds![id] = state.bonds![id] ?? { aff: 0, fatigue: 0, taps: 0 });
+    b.aff += aff;
+    b.fatigue = Math.max(0, Math.min(100, b.fatigue + fat));
+  };
   switch (name) {
+    case 'get_state_v3':
+      return s;
+    case 'gacha_pull_v3': {
+      const p = (state.pity![String(args.p_banner)] = state.pity![String(args.p_banner)] ?? { count: 0, guarantee: false });
+      const n = Number(args.p_count);
+      const ids = ['c03', 'c01', 'c05', 'c07', 'c02', 'c04', 'c01', 'c06', 'c03', 'c02'].slice(0, n);
+      p.count = ids.includes('c07') ? n - 1 - ids.indexOf('c07') : p.count + n;
+      if (ids.includes('c07')) p.guarantee = false;
+      state.profile.gems -= n === 10 ? 900 : 100;
+      return {
+        state: snap(),
+        results: ids.map((id, i) => ({
+          character_id: id,
+          rarity: id === 'c07' ? 'SSR' : id === 'c05' || id === 'c06' ? 'SR' : 'R',
+          is_new: i % 3 === 0,
+          pity: false,
+        })),
+      };
+    }
+    case 'stage_start_v3':
+      mockRun = { char: String(args.p_char), hard: !!args.p_hard, stage: Number(args.p_stage) };
+      state.profile.stamina -= args.p_hard ? 20 : 10;
+      return { state: snap(), run_id: 1 };
+    case 'stage_finish_v3': {
+      const won = !!args.p_won;
+      if (mockRun) bond(mockRun.char, won ? (mockRun.hard ? 4 : 3) : 1, won ? (mockRun.hard ? 22 : 18) : 26);
+      if (mockRun?.hard && won) {
+        const k = String(mockRun.stage);
+        const h = (state.hard![k] = state.hard![k] ?? { stars: 0, wins_today: 0 });
+        h.stars = Math.max(h.stars, 3);
+        h.wins_today++;
+        const frag = 'frag_' + ['c01', 'c02', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08', 'c07', 'c08'][mockRun.stage - 1];
+        state.items[frag] = (state.items[frag] ?? 0) + 3;
+        state.items.snack = (state.items.snack ?? 0) + 1;
+        return { state: snap(), won, stars: 3, reward: { credits: 600, items: { [frag]: 3, snack: 1 } } };
+      }
+      return { state: snap(), won, stars: 2, reward: { gems: 170, credits: 450, items: { exp_s: 2 } } };
+    }
+    case 'bond_tap': {
+      const id = String(args.p_char);
+      const b = state.bonds![id];
+      if (b && b.taps >= 5) return { counted: false };
+      bond(id, 1, 0);
+      state.bonds![id].taps++;
+      return { counted: true, state: snap() };
+    }
+    case 'bond_rest': {
+      if ((state.items.snack ?? 0) < 1) throw new Error('not enough items');
+      state.items.snack--;
+      bond(String(args.p_char), 1, -50);
+      return { state: snap() };
+    }
+    case 'frag_use': {
+      const id = String(args.p_char);
+      const k = 'frag_' + id;
+      const has = state.characters.find((c) => c.id === id);
+      const need = has ? 10 : 30;
+      if ((state.items[k] ?? 0) < need) throw new Error('not enough items');
+      state.items[k] -= need;
+      if (has) has.shards++;
+      else state.characters.push({ id, count: 1, level: 1, exp: 0, breakthrough: 0, shards: 0, weapon_level: 0 });
+      return { state: snap(), recruited: !has };
+    }
     case 'tutorial_advance': {
       const from = Number(args.p_from);
       const next: Record<number, number> = { 0: 1, 1: 2, 2: 3, 4: 99 };

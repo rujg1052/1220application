@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, PullResult } from '../api';
 import { useGame } from '../game/GameContext';
 import { CHARACTER_BY_ID, CHARACTERS, GACHA_COST, GACHA_RATES, RARITY_COLOR } from '../game/characters';
-import { PITY_POINTS } from '../game/economy';
+import { PITY_HARD, PITY_POINTS } from '../game/economy';
 import { Portrait } from '../game/Portrait';
 import { Bar, C, Popup } from '../ui';
 import { EdgeIcon, Scene, SceneButton, Shade, shadow, Standing, TopBar, UiIcon } from '../scene';
@@ -40,6 +40,7 @@ export default function GachaScreen() {
 
   if (!state) return null;
   const banner = banners.find((b) => b.id === bannerId) ?? banners[0];
+  const pity = banner && state?.v3 ? state.pity?.[banner.id] ?? { count: 0, guarantee: false } : null;
   if (!banner) {
     return (
       <Scene bg="gacha">
@@ -111,7 +112,16 @@ export default function GachaScreen() {
         )}
         <Text style={styles.bannerName}>{banner.name}</Text>
         <Text style={styles.sub}>{remain(banner.ends_at)}</Text>
-        {pickup && <Text style={styles.pickNote}>SSR이 나오면 50% 확률로 {pickup.name}</Text>}
+        {pickup && (
+          <Text style={styles.pickNote}>
+            {pity?.guarantee ? `다음 SSR은 ${pickup.name} 확정!` : `SSR이 나오면 50% 확률로 ${pickup.name}`}
+          </Text>
+        )}
+        {pity && (
+          <Text style={styles.sub}>
+            SSR 확정까지 {PITY_HARD - pity.count}회
+          </Text>
+        )}
       </View>
 
       {/* 왼쪽: 배너 고르기 */}
@@ -196,6 +206,13 @@ export default function GachaScreen() {
           </Text>
         ))}
         <Text style={styles.rateNote}>10회 모집은 SR 이상 1명 보장. 이미 가진 캐릭터는 돌파 재료 1개가 돼요.</Text>
+        {state?.v3 && (
+          <Text style={styles.rateNote}>
+            천장: 배너마다 SSR 없이 {PITY_HARD}회째는 SSR 확정 (SSR이 나오면 다시 0부터).
+            {pickup ? ' 픽업 배너에서 SSR이 픽업이 아니었으면, 다음 SSR은 픽업 확정.' : ''}
+            {' '}모집 포인트 {PITY_POINTS} 교환도 그대로 돼요.
+          </Text>
+        )}
       </Popup>
 
       {/* 상시 배너 교환: SSR 고르기 */}

@@ -9,13 +9,13 @@ import type { RootStackParamList } from '../../App';
 import { useGame } from '../game/GameContext';
 import { CHARACTER_BY_ID, RARITY_COLOR } from '../game/characters';
 import { power } from '../game/economy';
-import { affLevel, bondOf, lobbyLine, TIRED, useBond } from '../game/bond';
+import { affLevel, bondOf, lobbyDuo, pickCompanion, tapAffLocal, Talk, TIRED, useBond } from '../game/bond';
 import { Button, C } from '../ui';
 import { EdgeIcon, Scene, Shade, shadow, Standing, TopBar } from '../scene';
 import AppUpdateBanner from '../AppUpdateBanner';
 import AttendancePopup from './AttendancePopup';
 import DevPanel from './DevPanel';
-import { devApi } from '../api';
+import { api, devApi } from '../api';
 import TutorialFlow from './TutorialFlow';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
@@ -28,12 +28,13 @@ function versionLabel(): string {
 }
 
 export default function HomeScreen({ navigation }: Props) {
-  const { status, error, state, owned, selectedId, refresh } = useGame();
+  const { status, error, state, owned, selectedId, refresh, apply } = useGame();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [attOpen, setAttOpen] = useState(false);
   const [hidden, setHidden] = useState(false); // UI 숨기고 캐릭터만 보기
-  const [talk, setTalk] = useState<string | null>(null);
+  const [talk, setTalk] = useState<Talk | null>(null);
+  const talkQueue = useRef<ReturnType<typeof setTimeout>[]>([]);
   useBond();
   const talkTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const uiFade = useRef(new Animated.Value(1)).current;
@@ -103,6 +104,8 @@ export default function HomeScreen({ navigation }: Props) {
 
   const hero = selectedId ? CHARACTER_BY_ID[selectedId] : null;
   const ho = selectedId ? owned[selectedId] : undefined;
+  // 같이 서 있는 동료 (지친 동료가 있으면 그 동료)
+  const mate = hero ? pickCompanion(hero.id, Object.keys(owned)) : null;
   const missionDot = state.missions.some((m) => !m.claimed && m.progress >= m.target);
   const standH = height * 0.58;
   const feet = height * 0.11 + insets.bottom * 0.5; // 발 위치 (화면 아래에서)
@@ -110,9 +113,16 @@ export default function HomeScreen({ navigation }: Props) {
   const poke = () => {
     if (hidden) return setHidden(false);
     if (!hero) return;
-    setTalk(lobbyLine(hero.id, Object.keys(owned)));
+    // 호감도: 서버(v3)가 있으면 서버에, 없으면 휴대폰에
+    if (state.v3) api.bondTap(hero.id).then((r) => r.state && apply(r.state), () => {});
+    else tapAffLocal(hero.id);
+    const lines = mate ? lobbyDuo(hero.id, mate, Object.keys(owned)) : lobbyDuo(hero.id, hero.id, Object.keys(owned)).slice(0, 1);
     if (talkTimer.current) clearTimeout(talkTimer.current);
-    talkTimer.current = setTimeout(() => setTalk(null), 3200);
+    talkQueue.current.forEach(clearTimeout);
+    talkQueue.current = [];
+    setTalk(lines[0]);
+    lines.slice(1).forEach((l, i) => talkQueue.current.push(setTimeout(() => setTalk(l), 2400 * (i + 1))));
+    talkTimer.current = setTimeout(() => setTalk(null), 2400 * lines.length + 900);
   };
 
   return (
@@ -120,15 +130,28 @@ export default function HomeScreen({ navigation }: Props) {
       {/* 장면을 누르면 캐릭터가 말하거나, 숨긴 UI가 돌아옴 */}
       <Pressable style={StyleSheet.absoluteFill} onPress={poke} />
 
-      {hero ? (
-        <View style={[styles.stand, { bottom: feet }]} pointerEvents="none">
-          {talk && (
-            <View style={[styles.bubble, { marginBottom: 6, maxWidth: width * 0.8 }]}>
-              <Text style={styles.bubbleText}>{talk}</Text>
+      {hero && mate && (
+        <View style={[styles.mate, { bottom: feet + height * 0.07, left: 8, width: width * 0.62 }]} pointerEvents="none">
+          {talk && talk.who === mate && (
+            <View style={[styles.bubble, { marginBottom: 6, maxWidth: width * 0.62 }]}>
+              <Text style={styles.bubbleText}>{talk.text}</Text>
               <View style={styles.bubbleTail} />
             </View>
           )}
-          <Standing id={hero.id} height={standH} maxWidth={width * 0.66} />
+          <View style={{ width: width * 0.36, alignItems: 'center' }}>
+            <Standing id={mate} height={standH * 0.5} maxWidth={width * 0.34} />
+          </View>
+        </View>
+      )}
+      {hero ? (
+        <View style={[styles.stand, { bottom: feet }, mate && { paddingLeft: width * 0.3 }]} pointerEvents="none">
+          {talk && talk.who === hero.id && (
+            <View style={[styles.bubble, { marginBottom: 6, maxWidth: width * 0.8 }]}>
+              <Text style={styles.bubbleText}>{talk.text}</Text>
+              <View style={styles.bubbleTail} />
+            </View>
+          )}
+          <Standing id={hero.id} height={standH} maxWidth={width * (mate ? 0.56 : 0.66)} />
         </View>
       ) : (
         <View style={[styles.stand, { bottom: height * 0.4 }]} pointerEvents="none">
@@ -234,6 +257,7 @@ const styles = StyleSheet.create({
   rightTop: { position: 'absolute', right: 8 },
   rightCol: { position: 'absolute', right: 8, gap: 14, alignItems: 'center' },
   plate: { position: 'absolute', left: 14, maxWidth: '62%' },
+  mate: { position: 'absolute', alignItems: 'flex-start' },
   rarity: { fontWeight: '900', fontSize: 12, ...shadow },
   heroName: { color: '#fff', fontSize: 20, fontWeight: '900', ...shadow },
   heroSub: { color: '#e0def0', fontSize: 12, fontWeight: '700', marginTop: 1, ...shadow },

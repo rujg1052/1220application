@@ -1,6 +1,21 @@
 // 서버(supabase/v2.sql)와 같은 규칙을 화면에 보여주기 위한 값들.
 // 실제 판정은 항상 서버가 하므로, 여기 값이 틀려도 재화가 잘못 바뀌지는 않습니다.
-import type { CharacterDef, Rarity } from './characters';
+import { CHARACTER_BY_ID, type CharacterDef, type Rarity } from './characters';
+
+/** 캐릭터 조각 이름에 쓰는 짧은 이름 */
+export const fragName = (id: string) => CHARACTER_BY_ID[id]?.name.split(' ').pop() ?? id;
+/** 하드 스테이지가 주는 조각의 주인 (supabase/v3.sql _hard_char와 같음) */
+export const HARD_CHAR = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08', 'c07', 'c08'];
+export const hardChar = (stage: number) => HARD_CHAR[stage - 1];
+export const HARD_STAMINA = 20;
+export const HARD_DAILY = 3;
+export const hardParSeconds = (stage: number) => 60 + 8 * stage;
+export const HARD_MUL = 1.6; // 하드 몬스터 체력·공격 배율
+export const FRAG_RECRUIT = 30;
+export const FRAG_SHARD = 10;
+export const PITY_HARD = 100; // 이 횟수째 SSR 확정
+/** 피로가 이 이상이면 공격력 -10% */
+export const TIRED_ATK = 0.9;
 
 // ---------- 서버에서 받는 상태 ----------
 export type Reward = {
@@ -60,6 +75,11 @@ export type ServerState = {
   missions: Mission[];
   mail_unread: number;
   banners: Banner[];
+  // ---- supabase/v3.sql 이후에만 옴 ----
+  v3?: boolean;
+  bonds?: Record<string, { aff: number; fatigue: number; taps: number }>;
+  pity?: Record<string, { count: number; guarantee: boolean }>;
+  hard?: Record<string, { stars: number; wins_today: number }>;
 };
 
 export type Mail = {
@@ -76,6 +96,7 @@ export type Mail = {
 export const ITEMS: Record<string, { name: string; short: string; color: string; desc: string }> = {
   exp_s: { name: '경험치 물약(소)', short: '물약S', color: '#7dd3fc', desc: '캐릭터 경험치 +200' },
   exp_m: { name: '경험치 물약(중)', short: '물약M', color: '#a78bfa', desc: '캐릭터 경험치 +1000' },
+  snack: { name: '간식', short: '간식', color: '#f9a8d4', desc: '캐릭터 한 명의 피로 -50' },
   wmat: { name: '무기 강화석', short: '강화석', color: '#fb923c', desc: '전용 무기 해금·강화' },
 };
 
@@ -166,6 +187,10 @@ export function rewardParts(r: Reward): { label: string; color: string }[] {
   if (r.credits) parts.push({ label: `크레딧 ${r.credits.toLocaleString()}`, color: '#facc15' });
   if (r.stamina) parts.push({ label: `스태미나 ${r.stamina}`, color: '#4cc38a' });
   for (const [k, v] of Object.entries(r.items ?? {})) {
+    if (k.startsWith('frag_')) {
+      parts.push({ label: `${fragName(k.slice(5))} 조각 ${v}`, color: '#c4b5fd' });
+      continue;
+    }
     parts.push({ label: `${ITEMS[k]?.short ?? k} ${v}`, color: ITEMS[k]?.color ?? '#ddd' });
   }
   return parts;

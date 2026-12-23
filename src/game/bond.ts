@@ -5,7 +5,8 @@
 // - 로비에서 대표 캐릭터를 누르면: 자기가 지쳤으면 티를 내거나 숨기고(표정),
 //   다른 캐릭터가 지쳐 보이면 걱정하고(눈치 × 상대의 표정), 아니면 호감도 단계에 맞는 말을 함
 //
-// 지금은 이 휴대폰에만 저장됩니다(재화·능력치에 영향 없음). 보상을 붙이게 되면 서버로 옮겨야 해요.
+// 서버에 supabase/v3.sql이 있으면 서버 값(호감도 보상 보석·피로 공격력 감소 포함)을 쓰고,
+// 없으면 이 휴대폰에만 저장합니다(보상 없음).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { CHARACTER_BY_ID } from './characters';
@@ -51,9 +52,19 @@ export async function loadBond() {
   emit();
 }
 
+// 서버 값 (GameContext가 상태를 받을 때마다 넣어 줌)
+let server: Record<string, BondState> | null = null;
+export function setServerBonds(bonds: Record<string, { aff: number; fatigue: number }> | undefined, at: number) {
+  if (!bonds) return;
+  server = {};
+  for (const [id, b] of Object.entries(bonds)) server[id] = { aff: b.aff, fatigue: b.fatigue, at };
+  emit();
+}
+export const bondOnServer = () => server !== null;
+
 /** 지금 시각 기준(피로 회복 반영)의 상태 */
 export function bondOf(id: string, now = Date.now()): BondState {
-  const b = store.chars[id] ?? { aff: 0, fatigue: 0, at: now };
+  const b = (server ? server[id] : store.chars[id]) ?? { aff: 0, fatigue: 0, at: now };
   const hours = Math.max(0, now - b.at) / 3_600_000;
   return { aff: b.aff, fatigue: Math.max(0, b.fatigue - hours * RECOVER_PER_HOUR), at: now };
 }
@@ -78,13 +89,14 @@ export function affProgress(aff: number): [number, number] | null {
   return [aff - AFF_STEPS[lv - 1], AFF_STEPS[lv] - AFF_STEPS[lv - 1]];
 }
 
-/** 전투가 끝났을 때: 나간 캐릭터 피로 증가, 호감도 조금 */
+/** 전투가 끝났을 때(서버가 없을 때만): 나간 캐릭터 피로 증가, 호감도 조금 */
 export function afterBattle(id: string, won: boolean) {
+  if (server) return;
   update(id, (b) => ({ ...b, fatigue: Math.min(100, b.fatigue + (won ? 18 : 26)), aff: b.aff + (won ? 3 : 1) }));
 }
 
-/** 로비에서 눌렀을 때: 하루 5번까지 호감도 +1 */
-function tapAff(id: string) {
+/** 로비에서 눌렀을 때(서버가 없을 때): 하루 5번까지 호감도 +1 */
+export function tapAffLocal(id: string) {
   const day = new Date().toDateString();
   if (store.tapDay !== day) {
     store.tapDay = day;
@@ -179,7 +191,6 @@ const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
  * 순서: ① 자기가 지침(티 내기 / 숨기기 / 호감도 ♥3↑이면 털어놓기) ② 지친 동료 걱정 ③ 호감도 대사
  */
 export function lobbyLine(speaker: string, others: string[]): string {
-  tapAff(speaker);
   const me = bondOf(speaker);
   const tr = TRAITS[speaker] ?? { perceptive: 50, expressive: 50 };
   const lv = affLevel(me.aff);
@@ -221,4 +232,76 @@ export function useBond(): number {
     };
   }, []);
   return v;
+}
+
+// ---------------- 로비 두 사람 대화 ----------------
+// 걱정을 받았을 때 대답: 표정을 드러내는 캐릭터는 인정, 아니면 부정
+const REPLY_ADMIT: Record<string, string> = {
+  c01: '헤헤… 들켰네요. 사실 좀 힘들어요.',
+  c02: '…네, 솔직히 좀 지쳤어요.',
+  c03: '으앙, 맞아요! 마력이 바닥났어요!',
+  c04: '…부정하지 않겠습니다.',
+  c05: '에이, 들켰다. 바람 빠진 풍선이야, 지금.',
+  c06: '…시끄러. 그래, 좀 피곤해.',
+  c07: '흥, 눈이 좋군. 좀 쉬지.',
+  c08: '…들켜 버렸네요. 조금만 쉴게요.',
+};
+const REPLY_DENY: Record<string, string> = {
+  c01: '아, 아니에요! 쌩쌩해요!',
+  c02: '괜찮아요. 신경 쓰지 마세요.',
+  c03: '저 멀쩡해요! …하품은 그냥 하품이에요!',
+  c04: '이상 없습니다.',
+  c05: '무슨 소리야, 나 완전 쌩쌩해!',
+  c06: '…괜찮다니까. 쳐다보지 마.',
+  c07: '이 정도로 쓰러질 몸이 아니다.',
+  c08: '저는 괜찮아요. 걱정해 줘서 고마워요.',
+};
+// 평소 대꾸
+const REPLY_OK: Record<string, string[]> = {
+  c01: ['저도요! 저도 같이 갈래요!', '와, 멋있다…!'],
+  c02: ['후훗, 그렇네요.', '바람이 맞장구치네요.'],
+  c03: ['오오, 그거 책에서 봤어요!', '저도 해 볼래요! …앗 뜨거.'],
+  c04: ['동의합니다.', '…그렇군요.'],
+  c05: ['하하, 재밌겠다!', '그럼 내가 바람 좀 불어 줄게.'],
+  c06: ['…흥. 나쁘지 않네.', '시끄러워. …근데 맞는 말이야.'],
+  c07: ['제법이군.', '하, 마음에 드는 소리야.'],
+  c08: ['후후, 다들 든든하네요.', '별빛도 기뻐하는 것 같아요.'],
+};
+
+export type Talk = { who: string; text: string };
+
+/**
+ * 로비에 둘이 서 있을 때: a(대표)를 누르면 a가 말하고, 가끔 b가 대꾸함.
+ * 지친 쪽이 있으면 다른 쪽이 눈치로 알아채고 걱정 → 지친 쪽은 표정 성격대로 인정하거나 부정.
+ */
+export function lobbyDuo(a: string, b: string, others: string[]): Talk[] {
+  const name = (id: string) => short(id);
+  const worry = (who: string, about: string): Talk => {
+    const hiding = (TRAITS[about]?.expressive ?? 50) < 40;
+    const hid = WORRY_HIDDEN[who];
+    const text = hiding && hid ? hid(name(about)) : pick(WORRY[who] ?? [(n: string) => `${n}, 좀 지쳐 보여요.`])(name(about));
+    return { who, text };
+  };
+  const answer = (who: string): Talk => {
+    const open = (TRAITS[who]?.expressive ?? 50) >= 50;
+    // 호감도가 높으면 길잡이 앞이라 솔직해짐
+    const trust = affLevel(bondOf(who).aff) >= 3;
+    return { who, text: open || trust ? REPLY_ADMIT[who] ?? '…응.' : REPLY_DENY[who] ?? '괜찮아.' };
+  };
+  if (notices(a, b) && Math.random() < 0.7) return [worry(a, b), answer(b)];
+  if (notices(b, a) && Math.random() < 0.6) return [worry(b, a), answer(a)];
+  const first: Talk = { who: a, text: lobbyLine(a, others) };
+  if (Math.random() < 0.45) return [first, { who: b, text: pick(REPLY_OK[b] ?? ['응.']) }];
+  return [first];
+}
+
+/** 로비에 같이 세울 동료: 가장 지친 동료(아무도 안 지쳤으면 호감도 높은 순) */
+export function pickCompanion(rep: string, owned: string[]): string | null {
+  const others = owned.filter((o) => o !== rep);
+  if (!others.length) return null;
+  return others.sort((x, y) => {
+    const fx = bondOf(x).fatigue >= TIRED ? 1 : 0;
+    const fy = bondOf(y).fatigue >= TIRED ? 1 : 0;
+    return fy - fx || bondOf(y).aff - bondOf(x).aff || x.localeCompare(y);
+  })[0];
 }
