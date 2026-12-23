@@ -20,7 +20,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { BACKGROUNDS, PORTRAITS, STANDING, UI_ICONS } from './game/artIndex';
+import { BACKGROUNDS, EXPRESSIONS, PORTRAITS, STANDING, UI_ICONS } from './game/artIndex';
+import type { Mood } from './game/bond';
 import { useGame, useStamina } from './game/GameContext';
 import { brass, C, Dot, onColor } from './ui';
 
@@ -138,6 +139,18 @@ export function EdgeIcon({
 }
 
 // ---------------- 서 있는 캐릭터 ----------------
+function standingImage(id: string, mood: Mood) {
+  const ex = EXPRESSIONS[id];
+  const exact = ex?.[mood];
+  return { img: exact ?? ex?.neutral ?? STANDING[id] ?? PORTRAITS[id], exact };
+}
+/** 실제로 그려지는 크기. 일러스트(세로로 긴 그림)는 높이대로, 도트(정사각형에 가까움)는 너비 제한에 걸려 적당히 작아짐 */
+export function standingSize(id: string, mood: Mood, wantH: number, maxWidth?: number) {
+  const { img } = standingImage(id, mood);
+  if (!img) return { width: 0, height: 0 };
+  const height = maxWidth ? Math.min(wantH, (maxWidth * img.h) / img.w) : wantH;
+  return { width: (height * img.w) / img.h, height };
+}
 /** 발이 아래쪽 가운데에 오도록 세움. 높이를 정하면 너비는 그림 비율대로 (maxWidth를 넘으면 그만큼 작게) */
 export function Standing({
   id,
@@ -145,10 +158,13 @@ export function Standing({
   maxWidth,
   breathe = true,
   dark,
+  mood = 'neutral',
   style,
 }: {
   id: string;
   height: number;
+  /** 표정: art/expressions/<id>/<표정>.png. 없으면 neutral, 그것도 없으면 지금 그림 + 감정 표시 */
+  mood?: Mood;
   maxWidth?: number;
   /** 숨 쉬듯 살짝 움직임 */
   breathe?: boolean;
@@ -156,7 +172,9 @@ export function Standing({
   dark?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const img = STANDING[id] ?? PORTRAITS[id];
+  const { img, exact } = standingImage(id, mood);
+  // 그 표정 그림이 없으면 머리 위에 작은 감정 표시
+  const emote = !exact && !dark && mood !== 'neutral' ? EMOTE[mood] : null;
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!breathe) return;
@@ -170,9 +188,7 @@ export function Standing({
     return () => loop.stop();
   }, [breathe, anim]);
   if (!img) return null;
-  // 일러스트(세로로 긴 그림)는 높이대로, 도트(정사각형에 가까움)는 너비 제한에 걸려 적당히 작아짐
-  const height = maxWidth ? Math.min(wantH, (maxWidth * img.h) / img.w) : wantH;
-  const width = (height * img.w) / img.h;
+  const { width, height } = standingSize(id, mood, wantH, maxWidth);
   const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, -height * 0.008] });
   return (
     <View style={[{ width, height, alignItems: 'center', justifyContent: 'flex-end' }, style]} pointerEvents="none">
@@ -184,9 +200,26 @@ export function Standing({
         tintColor={dark ? '#0b0a12' : undefined}
         resizeMode="contain"
       />
+      {emote && (
+        <Animated.View
+          style={[
+            styles.emote,
+            { top: height * 0.02, right: width * 0.08, transform: [{ translateY }] },
+          ]}
+        >
+          <Text style={[styles.emoteText, { color: emote.color, fontSize: Math.max(14, Math.min(30, height * 0.07)) }]}>{emote.mark}</Text>
+        </Animated.View>
+      )}
     </View>
   );
 }
+
+const EMOTE: Record<Exclude<Mood, 'neutral'>, { mark: string; color: string }> = {
+  happy: { mark: '♪', color: '#ffd34d' },
+  angry: { mark: '💢', color: '#ff5a5a' },
+  sad: { mark: '💧', color: '#7cc4ff' },
+  damaged: { mark: '…', color: '#ffffff' },
+};
 
 // ---------------- 위쪽 얇은 줄 ----------------
 function fmtTime(sec: number) {
@@ -314,6 +347,8 @@ const styles = StyleSheet.create({
   edge: { alignItems: 'center', minWidth: 52 },
   edgeLabel: { color: C.text, fontSize: 11, fontWeight: '900', marginTop: 1, ...shadow },
   foot: { position: 'absolute', backgroundColor: '#000000', opacity: 0.35 },
+  emote: { position: 'absolute', backgroundColor: 'rgba(20,16,32,0.55)', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
+  emoteText: { fontWeight: '800', textShadowColor: '#000', textShadowRadius: 3 },
   top: {
     position: 'absolute',
     left: 0,

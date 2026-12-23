@@ -1,7 +1,7 @@
 // 로비: 배경이 화면을 꽉 채우고 대표 캐릭터가 크게 서 있는 한 장면.
 // 기능은 가장자리의 작은 아이콘으로 들어가고, 위에는 얇은 재화 줄만 있어요.
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, GestureResponderEvent, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Updates from 'expo-updates';
@@ -9,9 +9,9 @@ import type { RootStackParamList } from '../../App';
 import { useGame } from '../game/GameContext';
 import { CHARACTER_BY_ID, RARITY_COLOR } from '../game/characters';
 import { power } from '../game/economy';
-import { affLevel, bondOf, lobbyDuo, pickCompanion, tapAffLocal, Talk, TIRED, useBond } from '../game/bond';
+import { affLevel, bondOf, idleMood, lobbyDuo, patReaction, pickCompanion, tapAffLocal, Talk, TIRED, useBond } from '../game/bond';
 import { Button, C } from '../ui';
-import { EdgeIcon, Scene, Shade, shadow, Standing, TopBar } from '../scene';
+import { EdgeIcon, Scene, Shade, shadow, Standing, standingSize, TopBar } from '../scene';
 import AppUpdateBanner from '../AppUpdateBanner';
 import AttendancePopup from './AttendancePopup';
 import DevPanel from './DevPanel';
@@ -110,13 +110,25 @@ export default function HomeScreen({ navigation }: Props) {
   const standH = height * 0.58;
   const feet = height * 0.2; // 발 위치 (화면 아래에서)
 
-  const poke = () => {
+  const moodOf = (id: string) => (talk?.who === id ? talk.mood : idleMood(id));
+  const repMaxW = width * (mate ? 0.52 : 0.6);
+  const poke = (e: GestureResponderEvent) => {
     if (hidden) return setHidden(false);
     if (!hero) return;
     // 호감도: 서버(v3)가 있으면 서버에, 없으면 휴대폰에
     if (state.v3) api.bondTap(hero.id).then((r) => r.state && apply(r.state), () => {});
     else tapAffLocal(hero.id);
-    const lines = mate ? lobbyDuo(hero.id, mate, Object.keys(owned)) : lobbyDuo(hero.id, hero.id, Object.keys(owned)).slice(0, 1);
+    // 대표 캐릭터 머리(그림 위쪽 30%)를 누르면 쓰다듬기
+    const sz = standingSize(hero.id, moodOf(hero.id), standH, repMaxW);
+    const cx = mate ? width * 0.26 + (width * 0.74) / 2 : width / 2;
+    const top = height - feet - sz.height;
+    const { pageX: x, pageY: y } = e.nativeEvent;
+    const onHead = y >= top - 10 && y <= top + sz.height * 0.3 && Math.abs(x - cx) <= sz.width * 0.4;
+    const lines = onHead
+      ? [patReaction(hero.id)]
+      : mate
+        ? lobbyDuo(hero.id, mate, Object.keys(owned))
+        : lobbyDuo(hero.id, hero.id, Object.keys(owned)).slice(0, 1);
     if (talkTimer.current) clearTimeout(talkTimer.current);
     talkQueue.current.forEach(clearTimeout);
     talkQueue.current = [];
@@ -139,7 +151,7 @@ export default function HomeScreen({ navigation }: Props) {
             </View>
           )}
           <View style={{ width: width * 0.36, alignItems: 'center' }}>
-            <Standing id={mate} height={standH * 0.5} maxWidth={width * 0.34} />
+            <Standing id={mate} height={standH * 0.5} maxWidth={width * 0.34} mood={moodOf(mate)} />
           </View>
         </View>
       )}
@@ -151,7 +163,7 @@ export default function HomeScreen({ navigation }: Props) {
               <View style={styles.bubbleTail} />
             </View>
           )}
-          <Standing id={hero.id} height={standH} maxWidth={width * (mate ? 0.52 : 0.6)} />
+          <Standing id={hero.id} height={standH} maxWidth={repMaxW} mood={moodOf(hero.id)} />
         </View>
       ) : (
         <View style={[styles.stand, { bottom: height * 0.4 }]} pointerEvents="none">

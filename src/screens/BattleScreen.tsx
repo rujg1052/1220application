@@ -5,7 +5,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
 import { api } from '../api';
 import { useGame } from '../game/GameContext';
-import { afterBattle, bondOf, TIRED } from '../game/bond';
+import { afterBattle, bondOf, noteBattle, TIRED } from '../game/bond';
 import { growthMul, hardChar, fragName, hardParSeconds, parSeconds, Reward, TIRED_ATK } from '../game/economy';
 import { STAGES } from '../game/stages';
 import BattleView from '../game/web/BattleView';
@@ -66,7 +66,10 @@ export default function BattleScreen({ route, navigation }: Props) {
       try {
         const res = await api.stageFinish(run, r.won, r.ms, r.hpPct);
         apply(res.state);
-        if (selectedId) afterBattle(selectedId, r.won);
+        if (selectedId) {
+          afterBattle(selectedId, r.won);
+          noteBattle(selectedId, r.won, r.hpPct / 100); // 로비에서 전투 이야기·다친 표정
+        }
         setPhase({ kind: 'result', ...r, stars: res.stars, reward: res.reward, refund: res.refund, affGems: res.aff_gems });
       } catch (e) {
         setPhase({ kind: 'error', message: e instanceof Error ? e.message : String(e) });

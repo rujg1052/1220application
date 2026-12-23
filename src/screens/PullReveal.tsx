@@ -78,7 +78,7 @@ export default function PullReveal({ results, footer }: { results: PullResult[];
       {phase === 'star' && star && c && (
         <Pressable style={StyleSheet.absoluteFill} onPress={() => next('star')} accessibilityLabel="다음">
           <View style={[styles.spot, { bottom: height * 0.25 }]}>
-            <Standing key={starIdx} id={c.id} height={height * 0.56} maxWidth={width * 0.62} />
+            <Standing key={starIdx} id={c.id} height={height * 0.56} maxWidth={width * 0.62} mood="happy" />
           </View>
           <Shade side="bottom" height={height * 0.34} />
           <View style={[styles.starText, { bottom: insets.bottom + 24 }]}>

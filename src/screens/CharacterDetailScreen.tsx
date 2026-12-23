@@ -1,6 +1,6 @@
 // 캐릭터 육성: 대기실 장면에 캐릭터가 크게 서 있고, 오른쪽 가장자리 아이콘으로 정보·레벨·돌파·무기를 고름.
 // 내용은 칸 없이 아래쪽 그늘 위에 바로 놓임.
-import { affLevel, affProgress, bondOf, TIRED, TRAITS, useBond } from '../game/bond';
+import { affLevel, affProgress, bondOf, idleMood, TIRED, TRAITS, useBond } from '../game/bond';
 import { FRAG_SHARD } from '../game/economy';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -138,7 +138,7 @@ export default function CharacterDetailScreen({ route }: Props) {
   return (
     <Scene bg="detail" fallback="roster">
       <View style={[styles.stand, { bottom: panelH - height * 0.03 }]} pointerEvents="none">
-        <Standing id={c.id} height={height * 0.44} maxWidth={width * 0.56} />
+        <Standing id={c.id} height={height * 0.44} maxWidth={width * 0.56} mood={idleMood(c.id)} />
       </View>
 
       <TopBar title={c.name} sub={`${c.rarity} · 전투력 ${power(c, o).toLocaleString()}`} only={['credits']} />

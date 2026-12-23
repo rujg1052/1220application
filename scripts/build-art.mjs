@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { importStanding, MOODS } from './import-standing.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const art = join(root, 'art');
@@ -84,6 +85,9 @@ function listFolder(name) {
   return [...byKey.entries()].map(([key, f]) => ({ key, f, ...imageSize(join(dir, f)) }));
 }
 
+// 직업별 일러스트 → 캐릭터 표정 그림 (art/standing_src → art/expressions)
+importStanding();
+
 const groups = { BACKGROUNDS: 'backgrounds', STANDING: 'standing', UI_ICONS: 'ui', PORTRAITS: 'portraits', WEAPONS: 'weapons' };
 let index =
   '// 자동 생성 파일: 직접 고치지 말고 art/ 폴더에 그림을 넣거나 바꾼 뒤 `npm run art`\n' +
@@ -98,5 +102,29 @@ for (const [name, folderName] of Object.entries(groups)) {
     index += `  ${JSON.stringify(it.key)}: { src: require('../../art/${folderName}/${it.f}'), w: ${it.w}, h: ${it.h} },\n`;
   index += '};\n\n';
 }
+// 캐릭터 표정 그림: art/expressions/<캐릭터>/<표정>.png  (portrait.png는 얼굴 그림으로 PORTRAITS보다 우선)
+index += `export const EXPRESSIONS: Record<string, Partial<Record<${MOODS.map((m) => JSON.stringify(m)).join(' | ')}, ArtImage>>> = {\n`;
+const exprDir = join(art, 'expressions');
+const faces = [];
+let exprCount = 0;
+if (existsSync(exprDir)) {
+  for (const cid of readdirSync(exprDir).sort()) {
+    const items = listFolder(`expressions/${cid}`);
+    const moods = items.filter((it) => MOODS.includes(it.key));
+    if (moods.length) {
+      index += `  ${JSON.stringify(cid)}: {\n`;
+      for (const it of moods) index += `    ${it.key}: { src: require('../../art/expressions/${cid}/${it.f}'), w: ${it.w}, h: ${it.h} },\n`;
+      index += '  },\n';
+      exprCount += moods.length;
+    }
+    const face = items.find((it) => it.key === 'portrait');
+    if (face) faces.push({ cid, ...face });
+  }
+}
+index += '};\n\n';
+index += 'export const FACES: Record<string, ArtImage> = {\n';
+for (const f of faces) index += `  ${JSON.stringify(f.cid)}: { src: require('../../art/expressions/${f.cid}/${f.f}'), w: ${f.w}, h: ${f.h} },\n`;
+index += '};\n';
+counts.push(`expressions ${exprCount}`);
 writeFileSync(join(root, 'src/game/artIndex.ts'), index.trimEnd() + '\n');
 console.log(`artIndex.ts: ${counts.join(', ')}`);

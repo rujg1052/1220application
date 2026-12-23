@@ -1,0 +1,11 @@
+{
+  "_설명": "캐릭터마다 art/standing_src/ 안의 직업 폴더 이름 후보를 순서대로. 먼저 있는 폴더를 쓰고, 한 폴더는 한 캐릭터에만 씁니다. 대소문자 무시.",
+  "c01": ["swordsman", "sword", "swordswoman", "fencer", "검사"],
+  "c02": ["archer", "ranger", "hunter", "궁수"],
+  "c03": ["wizard", "mage", "magician", "마법사"],
+  "c04": ["guardian", "shield", "shieldbearer", "paladin", "tank", "방패병", "기사", "knight"],
+  "c05": ["windcaller", "wind", "dancer", "bard", "assassin", "rogue", "ninja", "바람술사", "암살자"],
+  "c06": ["ice_witch", "witch", "sorceress", "frost_mage", "마녀", "warlock"],
+  "c07": ["dragon_knight", "dragoon", "lancer", "spearman", "용기사", "warrior", "knight"],
+  "c08": ["saint", "priest", "priestess", "cleric", "healer", "성녀", "사제"]
+}

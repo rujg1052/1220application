@@ -71,3 +71,9 @@ export const WEAPONS: Record<string, ArtImage> = {
   "c07": { src: require('../../art/weapons/c07.png'), w: 64, h: 64 },
   "c08": { src: require('../../art/weapons/c08.png'), w: 64, h: 64 },
 };
+
+export const EXPRESSIONS: Record<string, Partial<Record<"neutral" | "happy" | "angry" | "sad" | "damaged", ArtImage>>> = {
+};
+
+export const FACES: Record<string, ArtImage> = {
+};
