@@ -67,6 +67,11 @@ jobs:
           node -e '
             const raw = JSON.parse(require("fs").readFileSync("build.json", "utf8"));
             const b = Array.isArray(raw) ? raw[0] : raw;
+            if (!b) {
+              require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### APK (${process.env.PROFILE})\n- 아직 빌드한 적이 없어요\n`);
+              console.log("::notice::NO BUILD YET for " + process.env.PROFILE);
+              process.exit(0);
+            }
             const url = b.artifacts && (b.artifacts.applicationArchiveUrl || b.artifacts.buildUrl);
             const lines = [
               `### APK (${process.env.PROFILE})`,
