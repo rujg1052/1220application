@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
   small: { color: C.sub, fontSize: 12, lineHeight: 18 },
   errorText: { color: C.danger, textAlign: 'center' },
   hintWrap: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center' },
-  hint: { marginTop: 36, backgroundColor: '#00000088', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 },
+  hint: { marginTop: 62, backgroundColor: '#00000088', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 },
   hintText: { color: '#fff', fontSize: 12, fontWeight: '700' },
   mail: {
     alignSelf: 'stretch',

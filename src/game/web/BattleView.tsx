@@ -8,6 +8,7 @@ import { CHARACTER_BY_ID, CharacterDef } from '../characters';
 import { STAGES, StageDef } from '../stages';
 import { BattleState, createBattle, Input, MONSTER_STATS, step } from '../engine';
 import { ART } from './artData';
+import { parSeconds } from '../economy';
 
 const T = 32; // 타일·프레임 크기(px)
 // 주인공 걷기 그림의 줄 순서 (art/heroes/<id>.png)
@@ -305,6 +306,8 @@ class UIScene extends Phaser.Scene {
   private skillCd!: Phaser.GameObjects.Graphics;
   private skillText!: Phaser.GameObjects.Text;
   private pointer!: Phaser.GameObjects.Graphics;
+  private starHp!: Phaser.GameObjects.Text;
+  private starTime!: Phaser.GameObjects.Text;
 
   constructor() {
     super('ui');
@@ -324,6 +327,10 @@ class UIScene extends Phaser.Scene {
     this.hpBar = this.add.graphics();
     this.hpText = this.add.text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
     this.pointer = this.add.graphics();
+    // 별 조건(서버 stage_finish와 같은 기준): 체력 50% 이상, 기준 시간 안에. 지키고 있으면 노란 별
+    const small = { fontFamily: 'sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#ffd34d', stroke: '#000', strokeThickness: 3 };
+    this.starHp = this.add.text(W - 12, 31, '', small).setOrigin(1, 0.5);
+    this.starTime = this.add.text(W - 12, 46, '', small).setOrigin(1, 0.5);
     this.enemyText = this.add.text(W - 12, 14, '', { fontFamily: 'sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 0.5);
 
     // 왼쪽 아래: 가상 조이스틱 (왼쪽 절반 어디서든 시작)
@@ -470,6 +477,11 @@ class UIScene extends Phaser.Scene {
     this.hpText.setPosition(12 + bw / 2, 14).setText(`${this.shared.hero.name}  ${p.hp}/${p.maxHp}`);
     this.enemyText.setText(`남은 적 ${s.monsters.filter((m) => m.hp > 0).length}`);
     this.drawPointer(s);
+    const par = parSeconds(this.shared.stage.id);
+    const hpOk = p.hp * 2 >= p.maxHp;
+    const timeOk = s.t <= par;
+    this.starHp.setText(`${hpOk ? '★' : '☆'} 체력 50% 이상`).setColor(hpOk ? '#ffd34d' : '#9a98a8');
+    this.starTime.setText(`${timeOk ? '★' : '☆'} ${par}초 안에 · ${Math.floor(s.t)}초`).setColor(timeOk ? '#ffd34d' : '#9a98a8');
 
     const left = Math.max(0, p.skillReadyAt - s.t);
     const btn = this.skillBtn;
