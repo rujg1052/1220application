@@ -4,7 +4,7 @@
 // - 어느 직업 폴더를 어느 캐릭터에 쓸지는 art/standing_map.json (캐릭터마다 후보 폴더 이름을 순서대로, 먼저 있는 것을 씀)
 // - 표정 이름: neutral(기본) happy angry sad damaged. 없는 표정은 neutral로, neutral도 없으면 지금 도트 그림으로 대체
 // - 배경이 투명하지 않은 그림이면 네 귀퉁이와 이어진 비슷한 색 배경을 지움(간단한 누끼). 투명 PNG면 그대로
-// - 투명한 둘레를 잘라 내고, 상반신만 남김(standing_map.json의 _bust: 위에서부터 남길 비율, 기본 0.52 = 골반 위), 아래 끝은 부드럽게
+// - 투명한 둘레를 잘라 내고, 상반신만 남김(standing_map.json의 _bust: 위에서부터 남길 비율, 기본 0.68 = 무릎 바로 위), 아래 끝은 부드럽게
 // - 높이가 1024px보다 크면 줄임(앱 용량)
 // - neutral에서 얼굴 부분을 잘라 portrait.png(256×256)도 만듦 → 캐릭터 줄·모집 결과의 얼굴 그림
 // - 원본이 바뀌지 않았으면 다시 만들지 않음
@@ -163,7 +163,7 @@ export function importStanding({ log = console.log } = {}) {
   if (!existsSync(mapFile) || !existsSync(srcRoot)) return {};
   const map = JSON.parse(readFileSync(mapFile, 'utf8'));
   const mapTime = statSync(mapFile).mtimeMs;
-  const keep = map._bust ?? 0.52;
+  const keep = map._bust ?? 0.68;
   const folders = readdirSync(srcRoot).filter((f) => statSync(join(srcRoot, f)).isDirectory());
   const lower = new Map(folders.map((f) => [f.toLowerCase(), f]));
   const used = new Set();

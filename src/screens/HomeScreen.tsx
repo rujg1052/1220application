@@ -115,7 +115,7 @@ export default function HomeScreen({ navigation }: Props) {
   // 상반신 일러스트면 한 사람만 화면 아래에 붙여 크게 (동료는 얼굴 말풍선으로만)
   const bust = !!hero && isBust(hero.id);
   const showMate = !!mate && !bust;
-  const repH = bust ? height * 0.68 : standH;
+  const repH = bust ? height * 0.74 : standH;
   const repMaxW = bust ? width * 1.05 : width * (showMate ? 0.52 : 0.6);
   const repBottom = bust ? 0 : feet;
   const poke = (e: GestureResponderEvent) => {
