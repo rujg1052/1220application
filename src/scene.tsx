@@ -159,7 +159,7 @@ export function Standing({
   id,
   height: wantH,
   maxWidth,
-  breathe = true,
+  breathe = false,
   dark,
   mood = 'neutral',
   style,
@@ -169,7 +169,7 @@ export function Standing({
   /** 표정: art/expressions/<id>/<표정>.png. 없으면 neutral, 그것도 없으면 지금 그림 + 감정 표시 */
   mood?: Mood;
   maxWidth?: number;
-  /** 숨 쉬듯 살짝 움직임 */
+  /** 숨 쉬듯 살짝 움직임 (기본 끔: 제자리에 가만히) */
   breathe?: boolean;
   /** 실루엣(아직 못 얻은 캐릭터) */
   dark?: boolean;

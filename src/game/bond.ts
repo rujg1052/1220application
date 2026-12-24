@@ -200,7 +200,8 @@ function lobbyTalk(speaker: string, others: string[]): Talk {
   const lv = affLevel(me.aff);
   const say = (text: string, mood: Mood): Talk => ({ who: speaker, text, mood });
 
-  if (me.fatigue >= TIRED) {
+  // 지쳤어도 매번 그 얘기만 하진 않음 (절반쯤은 평소 대사·표정)
+  if (me.fatigue >= TIRED && Math.random() < 0.5) {
     if (tr.expressive >= 50) return say(pick(TIRED_OPEN[speaker] ?? ['조금 지쳤어요…']), me.fatigue >= 80 ? 'damaged' : 'sad');
     if (lv >= 3) return say(TIRED_CONFESS[speaker] ?? '사실 조금 지쳤어요.', 'sad');
     return say(pick(TIRED_HIDE[speaker] ?? ['괜찮아요.']), FORCED_SMILE.has(speaker) ? 'smile' : 'neutral');
@@ -230,7 +231,8 @@ function lobbyTalk(speaker: string, others: string[]): Talk {
   const extra = lv >= 3 ? (BOND_LINES[speaker] ?? []).slice(0, lv - 2).flat() : [];
   // 높은 단계일수록 새 대사가 자주 나옴
   if (extra.length && Math.random() < 0.6) return say(pick(extra), 'happy');
-  return say(pick(base), Math.random() < 0.45 ? 'smile' : 'neutral');
+  const i = Math.floor(Math.random() * base.length);
+  return say(base[i], LINE_MOOD[speaker]?.[i] ?? 'smile');
 }
 
 /** 화면이 호감도·피로 변화를 따라 다시 그려지게 */
@@ -305,8 +307,8 @@ export function lobbyDuo(a: string, b: string, others: string[]): Talk[] {
     // 부정할 때: 무뚝뚝한 쪽은 버럭, 밝은 쪽은 억지 웃음
     return { who, text: REPLY_DENY[who] ?? '괜찮아.', mood: GRUFF.has(who) ? 'angry' : FORCED_SMILE.has(who) ? 'smile' : 'neutral' };
   };
-  if (notices(a, b) && Math.random() < 0.7) return [worry(a, b), answer(b)];
-  if (notices(b, a) && Math.random() < 0.6) return [worry(b, a), answer(a)];
+  if (notices(a, b) && Math.random() < 0.4) return [worry(a, b), answer(b)];
+  if (notices(b, a) && Math.random() < 0.35) return [worry(b, a), answer(a)];
   const first = lobbyTalk(a, others);
   if (Math.random() < 0.45) return [first, { who: b, text: pick(REPLY_OK[b] ?? ['응.']), mood: b === 'c06' ? 'angry' : b === 'c04' ? 'neutral' : 'smile' }];
   return [first];
@@ -324,6 +326,17 @@ export function pickCompanion(rep: string, owned: string[]): string | null {
 }
 
 // ---------------- 표정 ----------------
+// 평소 대사(story.ts LOBBY_LINES)마다 표정. 같은 순서
+const LINE_MOOD: Record<string, Mood[]> = {
+  c01: ['surprised', 'angry', 'happy'], // 오셨어요? / 견습 딱지 꼭 뗄 거예요(다짐) / 길도 밝아질 거예요!
+  c02: ['smile', 'sad', 'happy'],
+  c03: ['happy', 'smile', 'surprised'],
+  c04: ['neutral', 'smile', 'sad'],
+  c05: ['smile', 'happy', 'smile'],
+  c06: ['angry', 'neutral', 'smile'],
+  c07: ['happy', 'neutral', 'smile'],
+  c08: ['sad', 'smile', 'happy'],
+};
 // 서 있는 그림의 표정 (art/expressions/<캐릭터>/<표정>.png, 없으면 지금 그림 + 감정 표시)
 export type Mood = 'neutral' | 'smile' | 'happy' | 'angry' | 'sad' | 'surprised' | 'damaged';
 /** 걱정·부정할 때 버럭하는 무뚝뚝한 캐릭터 */
