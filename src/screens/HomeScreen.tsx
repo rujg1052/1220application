@@ -11,7 +11,8 @@ import { CHARACTER_BY_ID, RARITY_COLOR } from '../game/characters';
 import { power } from '../game/economy';
 import { affLevel, bondOf, idleMood, lobbyDuo, patReaction, pickCompanion, tapAffLocal, Talk, TIRED, useBond } from '../game/bond';
 import { Button, C } from '../ui';
-import { EdgeIcon, Scene, Shade, shadow, Standing, standingSize, TopBar } from '../scene';
+import { EdgeIcon, isBust, Scene, Shade, shadow, Standing, standingSize, TopBar } from '../scene';
+import { Portrait } from '../game/Portrait';
 import AppUpdateBanner from '../AppUpdateBanner';
 import AttendancePopup from './AttendancePopup';
 import DevPanel from './DevPanel';
@@ -111,7 +112,12 @@ export default function HomeScreen({ navigation }: Props) {
   const feet = height * 0.2; // 발 위치 (화면 아래에서)
 
   const moodOf = (id: string) => (talk?.who === id ? talk.mood : idleMood(id));
-  const repMaxW = width * (mate ? 0.52 : 0.6);
+  // 상반신 일러스트면 한 사람만 화면 아래에 붙여 크게 (동료는 얼굴 말풍선으로만)
+  const bust = !!hero && isBust(hero.id);
+  const showMate = !!mate && !bust;
+  const repH = bust ? height * 0.68 : standH;
+  const repMaxW = bust ? width * 1.05 : width * (showMate ? 0.52 : 0.6);
+  const repBottom = bust ? 0 : feet;
   const poke = (e: GestureResponderEvent) => {
     if (hidden) return setHidden(false);
     if (!hero) return;
@@ -119,11 +125,11 @@ export default function HomeScreen({ navigation }: Props) {
     if (state.v3) api.bondTap(hero.id).then((r) => r.state && apply(r.state), () => {});
     else tapAffLocal(hero.id);
     // 대표 캐릭터 머리(그림 위쪽 30%)를 누르면 쓰다듬기
-    const sz = standingSize(hero.id, moodOf(hero.id), standH, repMaxW);
-    const cx = mate ? width * 0.26 + (width * 0.74) / 2 : width / 2;
-    const top = height - feet - sz.height;
+    const sz = standingSize(hero.id, moodOf(hero.id), repH, repMaxW);
+    const cx = showMate ? width * 0.26 + (width * 0.74) / 2 : width / 2;
+    const top = height - repBottom - sz.height;
     const { pageX: x, pageY: y } = e.nativeEvent;
-    const onHead = y >= top - 10 && y <= top + sz.height * 0.3 && Math.abs(x - cx) <= sz.width * 0.4;
+    const onHead = y >= top - 10 && y <= top + sz.height * (bust ? 0.34 : 0.3) && Math.abs(x - cx) <= sz.width * (bust ? 0.3 : 0.4);
     const lines = onHead
       ? [patReaction(hero.id)]
       : mate
@@ -142,7 +148,15 @@ export default function HomeScreen({ navigation }: Props) {
       {/* 장면을 누르면 캐릭터가 말하거나, 숨긴 UI가 돌아옴 */}
       <Pressable style={StyleSheet.absoluteFill} onPress={poke} />
 
-      {hero && mate && (
+      {hero && mate && bust && talk?.who === mate && (
+        <View style={[styles.mateChip, { top: height * 0.24, maxWidth: width * 0.78 }]} pointerEvents="none">
+          <Portrait id={mate} size={46} />
+          <View style={[styles.bubble, { flexShrink: 1, marginLeft: 8 }]}>
+            <Text style={styles.bubbleText}>{talk.text}</Text>
+          </View>
+        </View>
+      )}
+      {hero && showMate && mate && (
         <View style={[styles.mate, { bottom: feet + height * 0.035, left: 4, width: width * 0.62 }, talk?.who === mate && { zIndex: 2 }]} pointerEvents="none">
           {talk && talk.who === mate && (
             <View style={[styles.bubble, { marginBottom: 6, maxWidth: width * 0.62 }]}>
@@ -156,14 +170,14 @@ export default function HomeScreen({ navigation }: Props) {
         </View>
       )}
       {hero ? (
-        <View style={[styles.stand, { bottom: feet }, mate && { paddingLeft: width * 0.26 }]} pointerEvents="none">
+        <View style={[styles.stand, { bottom: repBottom }, showMate && { paddingLeft: width * 0.26 }]} pointerEvents="none">
           {talk && talk.who === hero.id && (
-            <View style={[styles.bubble, { marginBottom: 6, maxWidth: width * 0.8 }]}>
+            <View style={[styles.bubble, { marginBottom: bust ? -height * 0.02 : 6, maxWidth: width * 0.8, zIndex: 2 }]}>
               <Text style={styles.bubbleText}>{talk.text}</Text>
               <View style={styles.bubbleTail} />
             </View>
           )}
-          <Standing id={hero.id} height={standH} maxWidth={repMaxW} mood={moodOf(hero.id)} />
+          <Standing id={hero.id} height={repH} maxWidth={repMaxW} mood={moodOf(hero.id)} />
         </View>
       ) : (
         <View style={[styles.stand, { bottom: height * 0.4 }]} pointerEvents="none">
@@ -269,6 +283,7 @@ const styles = StyleSheet.create({
   rightTop: { position: 'absolute', right: 8 },
   rightCol: { position: 'absolute', right: 8, flexDirection: 'row', gap: 4, alignItems: 'flex-end' },
   plate: { position: 'absolute', left: 14, maxWidth: '46%' },
+  mateChip: { position: 'absolute', left: 10, flexDirection: 'row', alignItems: 'center', zIndex: 3 },
   mate: { position: 'absolute', alignItems: 'flex-start' },
   rarity: { fontWeight: '900', fontSize: 12, ...shadow },
   heroName: { color: C.text, fontSize: 19, fontWeight: '900', ...shadow },

@@ -203,7 +203,7 @@ function lobbyTalk(speaker: string, others: string[]): Talk {
   if (me.fatigue >= TIRED) {
     if (tr.expressive >= 50) return say(pick(TIRED_OPEN[speaker] ?? ['조금 지쳤어요…']), me.fatigue >= 80 ? 'damaged' : 'sad');
     if (lv >= 3) return say(TIRED_CONFESS[speaker] ?? '사실 조금 지쳤어요.', 'sad');
-    return say(pick(TIRED_HIDE[speaker] ?? ['괜찮아요.']), FORCED_SMILE.has(speaker) ? 'happy' : 'neutral');
+    return say(pick(TIRED_HIDE[speaker] ?? ['괜찮아요.']), FORCED_SMILE.has(speaker) ? 'smile' : 'neutral');
   }
 
   // 방금 다녀온 전투 이야기 (한 번만)
@@ -230,7 +230,7 @@ function lobbyTalk(speaker: string, others: string[]): Talk {
   const extra = lv >= 3 ? (BOND_LINES[speaker] ?? []).slice(0, lv - 2).flat() : [];
   // 높은 단계일수록 새 대사가 자주 나옴
   if (extra.length && Math.random() < 0.6) return say(pick(extra), 'happy');
-  return say(pick(base), Math.random() < 0.4 ? 'happy' : 'neutral');
+  return say(pick(base), Math.random() < 0.45 ? 'smile' : 'neutral');
 }
 
 /** 화면이 호감도·피로 변화를 따라 다시 그려지게 */
@@ -303,12 +303,12 @@ export function lobbyDuo(a: string, b: string, others: string[]): Talk[] {
     const trust = affLevel(bondOf(who).aff) >= 3;
     if (open || trust) return { who, text: REPLY_ADMIT[who] ?? '…응.', mood: bondOf(who).fatigue >= 80 ? 'damaged' : 'sad' };
     // 부정할 때: 무뚝뚝한 쪽은 버럭, 밝은 쪽은 억지 웃음
-    return { who, text: REPLY_DENY[who] ?? '괜찮아.', mood: GRUFF.has(who) ? 'angry' : FORCED_SMILE.has(who) ? 'happy' : 'neutral' };
+    return { who, text: REPLY_DENY[who] ?? '괜찮아.', mood: GRUFF.has(who) ? 'angry' : FORCED_SMILE.has(who) ? 'smile' : 'neutral' };
   };
   if (notices(a, b) && Math.random() < 0.7) return [worry(a, b), answer(b)];
   if (notices(b, a) && Math.random() < 0.6) return [worry(b, a), answer(a)];
   const first = lobbyTalk(a, others);
-  if (Math.random() < 0.45) return [first, { who: b, text: pick(REPLY_OK[b] ?? ['응.']), mood: b === 'c06' ? 'angry' : b === 'c04' ? 'neutral' : 'happy' }];
+  if (Math.random() < 0.45) return [first, { who: b, text: pick(REPLY_OK[b] ?? ['응.']), mood: b === 'c06' ? 'angry' : b === 'c04' ? 'neutral' : 'smile' }];
   return [first];
 }
 
@@ -325,11 +325,13 @@ export function pickCompanion(rep: string, owned: string[]): string | null {
 
 // ---------------- 표정 ----------------
 // 서 있는 그림의 표정 (art/expressions/<캐릭터>/<표정>.png, 없으면 지금 그림 + 감정 표시)
-export type Mood = 'neutral' | 'happy' | 'angry' | 'sad' | 'damaged';
+export type Mood = 'neutral' | 'smile' | 'happy' | 'angry' | 'sad' | 'surprised' | 'damaged';
 /** 걱정·부정할 때 버럭하는 무뚝뚝한 캐릭터 */
 const GRUFF = new Set(['c06', 'c07']);
 /** 지친 걸 숨길 때 억지로 웃는 캐릭터 */
 const FORCED_SMILE = new Set(['c01', 'c03', 'c05']);
+/** 쓰다듬으면 화내기보다 깜짝 놀라는 캐릭터 */
+const STARTLED = new Set(['c01', 'c03', 'c08']);
 
 // 방금 다녀온 전투 (앱을 켜 둔 동안만 기억)
 const RECENT_MS = 10 * 60 * 1000;
@@ -389,7 +391,8 @@ const PAT: Record<string, [string, string, string]> = {
 export function patReaction(id: string): Talk {
   const lv = affLevel(bondOf(id).aff);
   const lines = PAT[id] ?? ['앗!', '헤헤.', '고마워요.'];
-  if (lv <= 1) return { who: id, text: lines[0], mood: 'angry' };
-  if (lv === 2) return { who: id, text: lines[1], mood: 'neutral' };
+  // ♥1: 깜짝 놀라거나(밝은 쪽) 화냄, ♥2: 살짝 웃음, ♥3 이상: 활짝
+  if (lv <= 1) return { who: id, text: lines[0], mood: STARTLED.has(id) ? 'surprised' : 'angry' };
+  if (lv === 2) return { who: id, text: lines[1], mood: 'smile' };
   return { who: id, text: lines[2], mood: 'happy' };
 }

@@ -64,21 +64,23 @@
 직업별 스탠딩 일러스트를 `art/standing_src/<직업>/<표정>.png`에 넣고 `npm run art`(push하면 자동) →
 `art/expressions/<캐릭터>/<표정>.png`가 만들어지고, 로비·캐릭터 화면이 그 그림을 씁니다.
 
-- 표정 이름: `neutral`(기본) `happy` `angry` `sad` `damaged`(전투에서 다쳤을 때·아주 지쳤을 때)
-- 없는 표정은 `neutral`로, `neutral`도 없으면 지금 도트 그림 + 머리 위 감정 표시(♪ 💢 💧 …)로 대신합니다
+- 표정 이름: `neutral`(기본) `smile` `happy` `angry` `sad` `surprised` `damaged`(전투에서 다쳤을 때·아주 지쳤을 때). `pose_…` 파일은 아직 안 씀
+- 없는 표정은 비슷한 표정(smile↔happy)이나 `neutral`로, `neutral`도 없으면 지금 도트 그림 + 머리 위 감정 표시(♪ 💢 💧 …)로 대신합니다
 - 투명 PNG 권장. 배경이 불투명하면 네 귀퉁이와 이어진 비슷한 색 배경을 자동으로 지웁니다(단색 배경일 때만 깔끔)
-- 투명한 둘레는 잘라 내고, 높이 1024px보다 크면 줄입니다. 발이 그림 맨 아래, 머리가 위쪽이 되게
+- 전신 그림을 넣으면 됩니다. 투명한 둘레를 잘라 내고 **위에서부터 52%(골반 위)만 남겨 상반신 스탠딩**으로 씁니다(아래 끝은 부드럽게 사라짐). 비율은 `standing_map.json`의 `_bust` (1이면 전신)
+- 상반신 그림이 있는 캐릭터는 로비에서 혼자 화면 아래에 붙어 크게 서고, 동료는 얼굴 말풍선으로만 말합니다
+- 높이 1024px보다 크면 줄입니다
 - `neutral`의 위쪽 가운데를 잘라 얼굴 그림(캐릭터 줄·모집 결과)도 만듭니다
 - 어느 직업 폴더를 어느 캐릭터에 쓸지는 `art/standing_map.json` (캐릭터마다 후보 폴더 이름, 먼저 있는 것)
 
 언제 어떤 표정이 나오나:
 | 상황 | 표정 |
 |---|---|
-| 평소 | neutral (말할 때 40%는 happy) |
+| 평소 | neutral (말할 때 45%는 smile) |
 | 피로 55 이상 | sad, 80 이상 damaged. 표정을 숨기는 캐릭터(단·리나·카이)는 90 넘기 전까지 neutral |
 | 전투에서 지거나 체력 50% 미만으로 끝난 뒤 10분 | damaged (이긴 뒤엔 happy) |
 | 동료 걱정 | sad, 무뚝뚝한 캐릭터(리나·카이)는 angry |
-| 걱정받고 인정 / 부정 | sad(또는 damaged) / angry·억지 웃음 happy·neutral |
+| 걱정받고 인정 / 부정 | sad(또는 damaged) / angry·억지 웃음 smile·neutral |
 | 호감도 ♥3 이상 대사 | happy |
-| 머리 쓰다듬기 | ♥1 angry, ♥2 neutral, ♥3 이상 happy |
+| 머리 쓰다듬기 | ♥1 angry(루·토토·아리는 surprised), ♥2 smile, ♥3 이상 happy |
 | 모집에서 나왔을 때 | happy |

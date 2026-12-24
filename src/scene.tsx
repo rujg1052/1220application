@@ -141,9 +141,12 @@ export function EdgeIcon({
 // ---------------- 서 있는 캐릭터 ----------------
 function standingImage(id: string, mood: Mood) {
   const ex = EXPRESSIONS[id];
-  const exact = ex?.[mood];
+  // 비슷한 표정으로 대신: smile↔happy, surprised → neutral
+  const exact = ex?.[mood] ?? (mood === 'smile' ? ex?.happy : mood === 'happy' ? ex?.smile : undefined);
   return { img: exact ?? ex?.neutral ?? STANDING[id] ?? PORTRAITS[id], exact };
 }
+/** 상반신 일러스트가 있는 캐릭터 (art/expressions). 화면 아래 끝에 붙여 크게 세움 */
+export const isBust = (id: string) => !!EXPRESSIONS[id]?.neutral;
 /** 실제로 그려지는 크기. 일러스트(세로로 긴 그림)는 높이대로, 도트(정사각형에 가까움)는 너비 제한에 걸려 적당히 작아짐 */
 export function standingSize(id: string, mood: Mood, wantH: number, maxWidth?: number) {
   const { img } = standingImage(id, mood);
@@ -192,8 +195,8 @@ export function Standing({
   const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [0, -height * 0.008] });
   return (
     <View style={[{ width, height, alignItems: 'center', justifyContent: 'flex-end' }, style]} pointerEvents="none">
-      {/* 발밑 그림자 */}
-      <View style={[styles.foot, { width: width * 0.7, height: height * 0.06, borderRadius: height, bottom: -height * 0.02 }]} />
+      {/* 발밑 그림자 (상반신 그림은 없음) */}
+      {!isBust(id) && <View style={[styles.foot, { width: width * 0.7, height: height * 0.06, borderRadius: height, bottom: -height * 0.02 }]} />}
       <Animated.Image
         source={img.src}
         style={{ width, height, transform: [{ translateY }], opacity: dark ? 0.85 : 1 }}
@@ -215,7 +218,9 @@ export function Standing({
 }
 
 const EMOTE: Record<Exclude<Mood, 'neutral'>, { mark: string; color: string }> = {
+  smile: { mark: '♪', color: '#ffd34d' },
   happy: { mark: '♪', color: '#ffd34d' },
+  surprised: { mark: '!', color: '#ffe27a' },
   angry: { mark: '💢', color: '#ff5a5a' },
   sad: { mark: '💧', color: '#7cc4ff' },
   damaged: { mark: '…', color: '#ffffff' },

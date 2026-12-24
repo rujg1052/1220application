@@ -4,7 +4,8 @@
 // - 어느 직업 폴더를 어느 캐릭터에 쓸지는 art/standing_map.json (캐릭터마다 후보 폴더 이름을 순서대로, 먼저 있는 것을 씀)
 // - 표정 이름: neutral(기본) happy angry sad damaged. 없는 표정은 neutral로, neutral도 없으면 지금 도트 그림으로 대체
 // - 배경이 투명하지 않은 그림이면 네 귀퉁이와 이어진 비슷한 색 배경을 지움(간단한 누끼). 투명 PNG면 그대로
-// - 투명한 둘레를 잘라 내고, 높이가 1024px보다 크면 줄임(앱 용량)
+// - 투명한 둘레를 잘라 내고, 상반신만 남김(standing_map.json의 _bust: 위에서부터 남길 비율, 기본 0.52 = 골반 위), 아래 끝은 부드럽게
+// - 높이가 1024px보다 크면 줄임(앱 용량)
 // - neutral에서 얼굴 부분을 잘라 portrait.png(256×256)도 만듦 → 캐릭터 줄·모집 결과의 얼굴 그림
 // - 원본이 바뀌지 않았으면 다시 만들지 않음
 import { PNG } from 'pngjs';
@@ -14,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const art = join(root, 'art');
-export const MOODS = ['neutral', 'happy', 'angry', 'sad', 'damaged'];
+export const MOODS = ['neutral', 'smile', 'happy', 'angry', 'sad', 'surprised', 'damaged'];
 const MAX_H = 1024;
 
 function readPng(file) {
@@ -87,6 +88,19 @@ function crop(png, x0, y0, w, h) {
   return out;
 }
 
+/** 위에서부터 ratio만 남기고(상반신), 아래 끝 6%는 점점 투명하게 */
+function bust(png, ratio) {
+  if (!(ratio > 0 && ratio < 1)) return png;
+  const h = Math.round(png.height * ratio);
+  const out = trim(crop(png, 0, 0, png.width, h));
+  const fade = Math.round(out.height * 0.06);
+  for (let y = out.height - fade; y < out.height; y++) {
+    const k = (out.height - y) / fade;
+    for (let x = 0; x < out.width; x++) out.data[(y * out.width + x) * 4 + 3] *= k;
+  }
+  return out;
+}
+
 /** 넓이 평균으로 줄이기 (알파 고려) */
 function shrink(png, w, h) {
   if (w >= png.width && h >= png.height) return png;
@@ -120,16 +134,25 @@ function shrink(png, w, h) {
 /** 얼굴 그림: 위쪽 가운데를 정사각형으로 잘라 256×256 */
 function portraitOf(png) {
   const side = Math.round(Math.min(png.width, png.height * 0.42));
-  // 머리는 보통 그림 맨 위에서 조금 아래, 가로는 불투명한 부분 가운데
-  let sum = 0, n = 0;
-  const band = Math.round(png.height * 0.25);
-  for (let y = 0; y < band; y++)
-    for (let x = 0; x < png.width; x++)
-      if (png.data[(y * png.width + x) * 4 + 3] > 64) {
-        sum += x;
-        n++;
+  // 머리 가로 위치: 위쪽 줄마다 가장 넓게 이어진 불투명 구간의 가운데, 그 중앙값 (지팡이·무기에 안 끌려가게)
+  const mids = [];
+  for (let y = Math.round(png.height * 0.04); y < Math.round(png.height * 0.28); y += 2) {
+    let best = 0, bestMid = -1, run = 0;
+    for (let x = 0; x <= png.width; x++) {
+      const on = x < png.width && png.data[(y * png.width + x) * 4 + 3] > 64;
+      if (on) run++;
+      else {
+        if (run > best) {
+          best = run;
+          bestMid = x - run / 2;
+        }
+        run = 0;
       }
-  const cx = n ? sum / n : png.width / 2;
+    }
+    if (bestMid >= 0) mids.push(bestMid);
+  }
+  mids.sort((p, q) => p - q);
+  const cx = mids.length ? mids[mids.length >> 1] : png.width / 2;
   const sq = crop(png, Math.round(cx - side / 2), Math.round(png.height * 0.02), side, side);
   return shrink(sq, 256, 256);
 }
@@ -139,6 +162,8 @@ export function importStanding({ log = console.log } = {}) {
   const srcRoot = join(art, 'standing_src');
   if (!existsSync(mapFile) || !existsSync(srcRoot)) return {};
   const map = JSON.parse(readFileSync(mapFile, 'utf8'));
+  const mapTime = statSync(mapFile).mtimeMs;
+  const keep = map._bust ?? 0.52;
   const folders = readdirSync(srcRoot).filter((f) => statSync(join(srcRoot, f)).isDirectory());
   const lower = new Map(folders.map((f) => [f.toLowerCase(), f]));
   const used = new Set();
@@ -156,10 +181,10 @@ export function importStanding({ log = console.log } = {}) {
       if (!m || !MOODS.includes(m[1])) continue;
       const src = join(srcRoot, hit, file);
       const dst = join(outDir, `${m[1]}.png`);
-      if (existsSync(dst) && statSync(dst).mtimeMs >= statSync(src).mtimeMs) continue;
+      if (existsSync(dst) && statSync(dst).mtimeMs >= Math.max(statSync(src).mtimeMs, mapTime)) continue;
       let png = readPng(src);
       const cut = removeBackground(png);
-      png = trim(png);
+      png = bust(trim(png), keep);
       if (png.height > MAX_H) png = shrink(png, Math.round((png.width * MAX_H) / png.height), MAX_H);
       writeFileSync(dst, PNG.sync.write(png));
       if (m[1] === 'neutral') writeFileSync(join(outDir, 'portrait.png'), PNG.sync.write(portraitOf(png)));

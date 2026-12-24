@@ -72,8 +72,38 @@ export const WEAPONS: Record<string, ArtImage> = {
   "c08": { src: require('../../art/weapons/c08.png'), w: 64, h: 64 },
 };
 
-export const EXPRESSIONS: Record<string, Partial<Record<"neutral" | "happy" | "angry" | "sad" | "damaged", ArtImage>>> = {
+export const EXPRESSIONS: Record<string, Partial<Record<"neutral" | "smile" | "happy" | "angry" | "sad" | "surprised" | "damaged", ArtImage>>> = {
+  "c01": {
+    angry: { src: require('../../art/expressions/c01/angry.png'), w: 447, h: 685 },
+    damaged: { src: require('../../art/expressions/c01/damaged.png'), w: 447, h: 685 },
+    happy: { src: require('../../art/expressions/c01/happy.png'), w: 447, h: 684 },
+    neutral: { src: require('../../art/expressions/c01/neutral.png'), w: 447, h: 685 },
+    sad: { src: require('../../art/expressions/c01/sad.png'), w: 447, h: 685 },
+    smile: { src: require('../../art/expressions/c01/smile.png'), w: 447, h: 685 },
+    surprised: { src: require('../../art/expressions/c01/surprised.png'), w: 447, h: 685 },
+  },
+  "c03": {
+    angry: { src: require('../../art/expressions/c03/angry.png'), w: 471, h: 691 },
+    damaged: { src: require('../../art/expressions/c03/damaged.png'), w: 471, h: 684 },
+    happy: { src: require('../../art/expressions/c03/happy.png'), w: 471, h: 684 },
+    neutral: { src: require('../../art/expressions/c03/neutral.png'), w: 470, h: 691 },
+    sad: { src: require('../../art/expressions/c03/sad.png'), w: 471, h: 688 },
+    smile: { src: require('../../art/expressions/c03/smile.png'), w: 471, h: 691 },
+    surprised: { src: require('../../art/expressions/c03/surprised.png'), w: 471, h: 684 },
+  },
+  "c05": {
+    angry: { src: require('../../art/expressions/c05/angry.png'), w: 453, h: 710 },
+    damaged: { src: require('../../art/expressions/c05/damaged.png'), w: 454, h: 710 },
+    happy: { src: require('../../art/expressions/c05/happy.png'), w: 454, h: 709 },
+    neutral: { src: require('../../art/expressions/c05/neutral.png'), w: 454, h: 710 },
+    sad: { src: require('../../art/expressions/c05/sad.png'), w: 453, h: 710 },
+    smile: { src: require('../../art/expressions/c05/smile.png'), w: 454, h: 710 },
+    surprised: { src: require('../../art/expressions/c05/surprised.png'), w: 454, h: 709 },
+  },
 };
 
 export const FACES: Record<string, ArtImage> = {
+  "c01": { src: require('../../art/expressions/c01/portrait.png'), w: 256, h: 256 },
+  "c03": { src: require('../../art/expressions/c03/portrait.png'), w: 256, h: 256 },
+  "c05": { src: require('../../art/expressions/c05/portrait.png'), w: 256, h: 256 },
 };
