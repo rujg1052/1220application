@@ -194,6 +194,111 @@ export function lobbyLine(speaker: string, others: string[]): string {
   return lobbyTalk(speaker, others).text;
 }
 
+
+// 시간대 인사: 로비에 들어와 처음 말을 걸 때, 그 뒤로는 가끔
+type Slot = 'dawn' | 'morning' | 'day' | 'night';
+const slotNow = (h = new Date().getHours()): Slot => (h < 5 ? 'dawn' : h < 11 ? 'morning' : h < 18 ? 'day' : 'night');
+const TIME_LINES: Record<string, Record<Slot, [string, Mood]>> = {
+  c01: {
+    dawn: ['길잡이님, 아직 안 주무셨어요? …저도 사실 경계 서느라 못 잤어요.', 'surprised'],
+    morning: ['좋은 아침이에요! 새벽 수련 끝내고 왔어요. 오늘도 힘내요!', 'happy'],
+    day: ['점심은 드셨어요? 수비대 식당 수프, 생각보다 맛있어요!', 'smile'],
+    night: ['밤이 깊었어요. 별등 불빛 아래면 안심이 돼요.', 'smile'],
+  },
+  c02: {
+    dawn: ['새벽 숲은 조용해서 좋아요. …당신도 잠이 안 와요?', 'neutral'],
+    morning: ['아침 이슬 냄새가 나요. 사냥하기 딱 좋은 날씨예요.', 'smile'],
+    day: ['한낮엔 짐승들도 쉬어요. 우리도 조금 쉬어요.', 'smile'],
+    night: ['밤눈은 제가 제일 밝아요. 경계는 맡겨 줘요.', 'neutral'],
+  },
+  c03: {
+    dawn: ['으아, 벌써 새벽이에요? 주문서 읽다가 날이 샜어요…', 'surprised'],
+    morning: ['좋은 아침이에요! 오늘은 눈썹 안 태우고 하루를 보내 볼게요!', 'happy'],
+    day: ['낮에는 별이 안 보여서 별자리 마법 연습을 못 해요. 아쉬워라.', 'sad'],
+    night: ['밤이다! 별이 잘 보여요. 같이 별자리 이어 볼래요?', 'happy'],
+  },
+  c04: {
+    dawn: ['새벽 경계 교대 시간입니다. …길잡이께서 일찍 나오셨군요.', 'neutral'],
+    morning: ['좋은 아침입니다. 성문 상태는 이상 없습니다.', 'smile'],
+    day: ['햇볕이 좋군요. 방패를 말리기 좋은 날입니다.', 'smile'],
+    night: ['밤에는 제가 문 앞을 지키겠습니다. 편히 쉬십시오.', 'neutral'],
+  },
+  c05: {
+    dawn: ['쉿, 이 시간엔 그림자가 제일 길어. 내 시간이지.', 'smile'],
+    morning: ['아침부터 날 찾았어? 바람이 알려 줬구나.', 'happy'],
+    day: ['낮잠 자기 좋은 지붕을 찾았어. 비밀이야.', 'smile'],
+    night: ['밤바람 좋다. 이럴 땐 멀리까지 정찰 나가고 싶어져.', 'neutral'],
+  },
+  c06: {
+    dawn: ['…새벽 서리가 제일 예뻐. 그것 때문에 일어난 거야. 너 때문 아니고.', 'neutral'],
+    morning: ['…아침이네. 차가운 물 한 잔 마셔. 정신 들 거야.', 'neutral'],
+    day: ['더워. 얼음 하나 만들어 줄까? …특별히야.', 'smile'],
+    night: ['밤엔 조용해서 좋아. …옆에 있어도 돼. 조용히 있으면.', 'smile'],
+  },
+  c07: {
+    dawn: ['새벽 하늘은 용이 날던 시간이다. …괜히 올려다보게 되는군.', 'sad'],
+    morning: ['일어났나. 창 휘두를 준비는 끝났다.', 'neutral'],
+    day: ['한낮의 해는 용의 숨결 같군. 나쁘지 않아.', 'smile'],
+    night: ['밤길은 위험하다. 나가려면 날 데려가라.', 'neutral'],
+  },
+  c08: {
+    dawn: ['새벽 기도를 드리는 중이었어요. 오늘 하루도 모두 무사하기를.', 'smile'],
+    morning: ['좋은 아침이에요, 길잡이님. 오늘도 함께라서 기뻐요.', 'happy'],
+    day: ['햇살이 따뜻하네요. 별빛과는 또 다른 축복이에요.', 'smile'],
+    night: ['별이 보이는 밤이에요. 꺼진 별등 대신 저 별들이 우리를 지켜 줄 거예요.', 'smile'],
+  },
+};
+const greeted = new Set<string>();
+
+// 스토리 진행에 맞춘 대사: 마지막으로 깬 장(5·10·15 클리어)에 따라 가끔 나옴
+let chaptersDone = 0;
+export function setStoryProgress(stages: Record<string, number> | undefined) {
+  chaptersDone = [5, 10, 15].filter((id) => (stages?.[String(id)] ?? 0) > 0).length;
+}
+const PROGRESS_LINES: Record<string, [string, Mood][]> = {
+  c01: [
+    ['첫 별등이 켜진 뒤로 성채 사람들이 웃기 시작했어요. 길잡이님 덕분이에요!', 'happy'],
+    ['별등이 두 개! 수비대 대장님이 보셨으면 깜짝 놀라셨을 거예요.', 'happy'],
+    ['하늘의 끝… 어디인지 몰라도 따라갈게요. 견습 완장 차고서라도요!', 'smile'],
+  ],
+  c02: [
+    ['숲 안쪽 길이 다시 보여요. 별등 빛이 거기까지 닿나 봐요.', 'smile'],
+    ['리나 씨가 서리꽃을 하나 줬어요. 하얀색이요. 좋은 징조래요.', 'smile'],
+    ['가라앉은 성에서 본 일지가 자꾸 생각나요. 별이 떨어진다니…', 'sad'],
+  ],
+  c03: [
+    ['깨진 왕관 조각, 제가 연구용으로 하나 챙겼어요! …위험한가요?', 'surprised'],
+    ['별등 두 개 사이를 이으면 별자리가 돼요! 하나만 더 켜면 삼각형!', 'happy'],
+    ['서고에서 가져온 책, 밤새 읽었어요. 별등 만드는 법이 있었어요!', 'happy'],
+  ],
+  c04: [
+    ['성벽 너머로 길이 보입니다. 몇 년 만에 교대 없이 잠을 잤습니다.', 'smile'],
+    ['용기사가 돌아왔습니다. 옛 왕국의 기사가 둘이 되었군요.', 'smile'],
+    ['가라앉은 성의 성문… 제 방패만큼 오래 버틴 문이었습니다.', 'neutral'],
+  ],
+  c05: [
+    ['별등이 켜지니까 그림자가 짧아졌어. 숨기는 어려워졌는데… 나쁘지 않아.', 'smile'],
+    ['왕관 주인이 별등 켜지는 걸 느낀다고 했지? 지금쯤 꽤 초조할걸.', 'happy'],
+    ['하늘의 끝까지 가는 길은 내가 먼저 살펴볼게. 정찰꾼이니까.', 'neutral'],
+  ],
+  c06: [
+    ['…별등 덕에 정원 얼음이 조금 하얘졌어. 고맙다는 말은 안 할 거야.', 'neutral'],
+    ['왕관을 같이 얼려 부순 거, 꽤 괜찮았어. …또 해도 돼.', 'smile'],
+    ['호수 위 별등, 얼음에 비치면 두 개처럼 보여. …보러 갈래?', 'smile'],
+  ],
+  c07: [
+    ['첫 별등이라. 왕국이 무너진 밤 이후 처음 보는 불빛이군.', 'neutral'],
+    ['해골 왕을 두 번 쓰러뜨렸다. 이번엔 다시 일어나지 못할 거다.', 'smile'],
+    ['하늘의 끝… 용이 있었다면 단숨에 날아갔을 텐데.', 'sad'],
+  ],
+  c08: [
+    ['별빛 너머에서 첫 별등이 켜지는 걸 봤어요. 정말 아름다웠어요.', 'smile'],
+    ['이제 별빛 너머가 아니라 이 땅에서 함께 걸을 수 있어요.', 'happy'],
+    ['스승님은 별을 지키고 싶으셨던 거예요. 방법이 틀렸을 뿐… 꼭 만나서 말할래요.', 'sad'],
+  ],
+};
+
+
 function lobbyTalk(speaker: string, others: string[]): Talk {
   const me = bondOf(speaker);
   const tr = TRAITS[speaker] ?? { perceptive: 50, expressive: 50 };
@@ -226,6 +331,16 @@ function lobbyTalk(speaker: string, others: string[]): Talk {
     if (hiding && hid) return say(hid(short(tired)), mood);
     return say(pick(WORRY[speaker] ?? [(n: string) => `${n}, 좀 지쳐 보여요.`])(short(tired)), mood);
   }
+
+  // 시간대 인사: 처음 한 번은 꼭, 그 뒤로는 가끔
+  const tl = TIME_LINES[speaker]?.[slotNow()];
+  if (tl && (!greeted.has(speaker) || Math.random() < 0.15)) {
+    greeted.add(speaker);
+    return say(tl[0], tl[1]);
+  }
+
+  const prog = chaptersDone > 0 ? PROGRESS_LINES[speaker]?.[chaptersDone - 1] : undefined;
+  if (prog && Math.random() < 0.2) return say(prog[0], prog[1]);
 
   const base = LOBBY_LINES[speaker] ?? [DEFAULT_GREETING];
   const extra = lv >= 3 ? (BOND_LINES[speaker] ?? []).slice(0, lv - 2).flat() : [];

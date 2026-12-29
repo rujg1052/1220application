@@ -10,7 +10,7 @@ import type { RootStackParamList } from '../../App';
 import { useGame } from '../game/GameContext';
 import { CHARACTER_BY_ID, RARITY_COLOR } from '../game/characters';
 import { power } from '../game/economy';
-import { affLevel, bondOf, idleMood, lobbyDuo, patReaction, pickCompanion, tapAffLocal, Talk, TIRED, useBond } from '../game/bond';
+import { affLevel, bondOf, idleMood, lobbyDuo, patReaction, pickCompanion, setStoryProgress, tapAffLocal, Talk, TIRED, useBond } from '../game/bond';
 import { Button, C } from '../ui';
 import { EdgeIcon, isBust, Scene, Shade, shadow, Standing, standingSize, TopBar } from '../scene';
 import { Portrait } from '../game/Portrait';
@@ -131,6 +131,7 @@ export default function HomeScreen({ navigation }: Props) {
     const top = height - repBottom - sz.height;
     const { pageX: x, pageY: y } = e.nativeEvent;
     const onHead = y >= top - 10 && y <= top + sz.height * (bust ? 0.34 : 0.3) && Math.abs(x - cx) <= sz.width * (bust ? 0.3 : 0.4);
+    setStoryProgress(state?.stages);
     const lines = onHead
       ? [patReaction(hero.id)]
       : mate
