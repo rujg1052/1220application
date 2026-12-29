@@ -1,3 +1,4 @@
+import { LoadingScene } from '../LoadingScene';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -135,10 +136,15 @@ export default function BattleScreen({ route, navigation }: Props) {
         {tired && <Text style={styles.tired}>지쳐 있어서 공격력 -10%</Text>}
       </SafeAreaView>
 
-      {(phase.kind === 'starting' || phase.kind === 'sending') && (
+      {phase.kind === 'starting' && (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 50 }]}>
+          <LoadingScene message="출격 준비 중…" />
+        </View>
+      )}
+      {phase.kind === 'sending' && (
         <View style={styles.overlay}>
           <ActivityIndicator color={C.primary} size="large" />
-          <Text style={styles.text}>{phase.kind === 'starting' ? '출격 준비 중…' : '결과 확인 중…'}</Text>
+          <Text style={styles.text}>결과 확인 중…</Text>
         </View>
       )}
 

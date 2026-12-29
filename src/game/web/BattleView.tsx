@@ -139,7 +139,7 @@ class BattleScene extends Phaser.Scene {
       const shadow = this.add.ellipse(m.x * T, m.y * T + 10 * st.size, 20 * st.size, 7 * st.size, 0x000000, 0.3);
       const sprite = this.add.sprite(m.x * T, m.y * T, `mon-${st.sprite}`).setOrigin(0.5, 0.6).setScale(st.size);
       sprite.play({ key: `mon-${st.sprite}`, startFrame: m.id % 4 });
-      if (m.kind === 'K') sprite.setTint(0xff9a9a);
+      if (st.tint) sprite.setTint(st.tint);
       const bar = this.add.graphics();
       this.monsterSprites.set(m.id, { sprite, shadow, bar, lastHp: m.hp, dead: false });
     }
@@ -179,6 +179,16 @@ class BattleScene extends Phaser.Scene {
         // 바닥: = 흙길, * 꽃, P는 옆이 흙길이면 흙길, 나머지는 풀(가끔 무늬)
         const n = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
         const nearPath = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('=');
+        if (ch === '~') {
+          // 물: 위가 물이 아니면 물가(물결 줄)
+          this.add.image(px, py, 'tiles', at(x, y - 1) === '~' ? 9 : 10).setDepth(-20);
+          continue;
+        }
+        if (stage.floor === 'stone') {
+          // 3장: 젖은 돌바닥 (가끔 이끼 낀 돌), 길(=)은 붉은 융단
+          this.add.image(px, py, 'tiles', ch === '=' ? 11 : ch === 'R' ? 13 : n < 0.2 ? 12 : 8).setDepth(-20);
+          continue;
+        }
         const floor = ch === '=' || (ch === 'P' && nearPath) ? 3 : ch === '*' ? 2 : n < 0.25 ? 1 : 0;
         this.add.image(px, py, 'tiles', floor).setDepth(-20);
         if (ch === 'T') this.add.image(px, py - 6, 'tiles', 6).setDepth(py + 10);
@@ -280,14 +290,14 @@ class BattleScene extends Phaser.Scene {
       } else {
         if (v.sprite.anims.isPaused) v.sprite.anims.resume();
         if (m.hitUntil > s.t) v.sprite.setTintFill(0xffffff);
-        else if (m.kind === 'K') v.sprite.setTint(0xff9a9a);
+        else if (MONSTER_STATS[m.kind].tint) v.sprite.setTint(MONSTER_STATS[m.kind].tint!);
         else v.sprite.clearTint();
       }
       // 체력 막대
       const w = 22 * size;
       v.bar.clear();
       v.bar.fillStyle(0x000000, 0.6).fillRect(m.x * T - w / 2, m.y * T - 20 * size, w, 4);
-      v.bar.fillStyle(m.kind === 'K' ? 0xff4d4d : 0xe5534b, 1).fillRect(m.x * T - w / 2, m.y * T - 20 * size, (w * m.hp) / m.maxHp, 4);
+      v.bar.fillStyle(MONSTER_STATS[m.kind].boss ? 0xff4d4d : 0xe5534b, 1).fillRect(m.x * T - w / 2, m.y * T - 20 * size, (w * m.hp) / m.maxHp, 4);
       v.bar.setDepth(9000);
     }
 

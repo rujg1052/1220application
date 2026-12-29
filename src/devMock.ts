@@ -1,3 +1,4 @@
+import { HARD_CHAR } from './game/economy';
 // 화면 확인용 가짜 서버. 웹에서 주소 뒤에 ?mock 을 붙였을 때만 쓰임 (휴대폰 앱에서는 절대 안 씀)
 import { Platform } from 'react-native';
 import type { Mail, ServerState } from './game/economy';
@@ -40,7 +41,11 @@ const state: ServerState = {
     { id: 'c05', count: 2, level: 20, exp: 300, breakthrough: 0, shards: 1, weapon_level: 0 },
     { id: 'c07', count: 7, level: 34, exp: 800, breakthrough: 5, shards: 1, weapon_level: 2 },
   ],
-  stages: { '1': 3, '2': 3, '3': 2, '4': 1 },
+  // ?mock&ch3 이면 1·2장을 다 깬 상태 (3장 확인용)
+  stages:
+    typeof location !== 'undefined' && location.search.includes('ch3')
+      ? Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i + 1), 3]))
+      : { '1': 3, '2': 3, '3': 2, '4': 1 },
   missions: [
     { id: 'd_login', period: 'daily', title: '접속하기', target: 1, progress: 1, claimed: true, reward: { stamina: 20 } },
     { id: 'd_stage', period: 'daily', title: '스테이지 3회 클리어(소탕 포함)', target: 3, progress: 3, claimed: false, reward: { credits: 3000 } },
@@ -124,7 +129,7 @@ export async function mockRpc(name: string, args: Record<string, unknown> = {}):
         const h = (state.hard![k] = state.hard![k] ?? { stars: 0, wins_today: 0 });
         h.stars = Math.max(h.stars, 3);
         h.wins_today++;
-        const frag = 'frag_' + ['c01', 'c02', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08', 'c07', 'c08'][mockRun.stage - 1];
+        const frag = 'frag_' + HARD_CHAR[mockRun.stage - 1];
         state.items[frag] = (state.items[frag] ?? 0) + 3;
         state.items.snack = (state.items.snack ?? 0) + 1;
         return { state: snap(), won, stars: 3, reward: { credits: 600, items: { [frag]: 3, snack: 1 } } };

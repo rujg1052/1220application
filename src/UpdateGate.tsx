@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import * as Updates from 'expo-updates';
-import { C } from './ui';
+import { LoadingScene } from './LoadingScene';
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
@@ -41,15 +40,5 @@ export function UpdateGate({ children }: { children: React.ReactNode }) {
   }, [ready]);
 
   if (ready) return <>{children}</>;
-  return (
-    <View style={styles.wrap}>
-      <ActivityIndicator color={C.primary} size="large" />
-      <Text style={styles.text}>{message}</Text>
-    </View>
-  );
+  return <LoadingScene message={message} />;
 }
-
-const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  text: { color: C.sub, fontSize: 15 },
-});

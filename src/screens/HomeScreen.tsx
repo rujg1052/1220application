@@ -1,7 +1,8 @@
 // 로비: 배경이 화면을 꽉 채우고 대표 캐릭터가 크게 서 있는 한 장면.
 // 기능은 가장자리의 작은 아이콘으로 들어가고, 위에는 얇은 재화 줄만 있어요.
+import { LoadingScene } from '../LoadingScene';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, GestureResponderEvent, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, GestureResponderEvent, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Updates from 'expo-updates';
@@ -77,12 +78,12 @@ export default function HomeScreen({ navigation }: Props) {
     if (talkTimer.current) clearTimeout(talkTimer.current);
   }, []);
 
+  if (status === 'loading' || (status === 'ready' && !state)) return <LoadingScene message="서버에 접속하는 중…" />;
   if (status !== 'ready' || !state) {
     return (
       <Scene bg="title">
         <View style={[styles.center, { paddingTop: insets.top }]}>
           <Text style={styles.logo}>아르투아</Text>
-          {status === 'loading' && <ActivityIndicator color={C.primary} size="large" />}
           <Text style={styles.message}>
             {status === 'unconfigured'
               ? '게임 서버가 아직 연결되지 않았어요.'

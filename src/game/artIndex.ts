@@ -5,6 +5,7 @@ export type ArtImage = { src: number; w: number; h: number };
 export const BACKGROUNDS: Record<string, ArtImage> = {
   "adventure": { src: require('../../art/backgrounds/adventure.png'), w: 540, h: 1200 },
   "adventure2": { src: require('../../art/backgrounds/adventure2.png'), w: 540, h: 1200 },
+  "adventure3": { src: require('../../art/backgrounds/adventure3.png'), w: 540, h: 1200 },
   "detail": { src: require('../../art/backgrounds/detail.png'), w: 540, h: 1200 },
   "gacha": { src: require('../../art/backgrounds/gacha.png'), w: 540, h: 1200 },
   "lobby": { src: require('../../art/backgrounds/lobby.png'), w: 540, h: 1200 },
@@ -16,6 +17,7 @@ export const BACKGROUNDS: Record<string, ArtImage> = {
   "story_fog": { src: require('../../art/backgrounds/story_fog.png'), w: 540, h: 1200 },
   "story_fort": { src: require('../../art/backgrounds/story_fort.png'), w: 540, h: 1200 },
   "story_night": { src: require('../../art/backgrounds/story_night.png'), w: 540, h: 1200 },
+  "story_sunken": { src: require('../../art/backgrounds/story_sunken.png'), w: 540, h: 1200 },
   "title": { src: require('../../art/backgrounds/title.png'), w: 540, h: 1200 },
 };
 
@@ -70,6 +72,12 @@ export const WEAPONS: Record<string, ArtImage> = {
   "c06": { src: require('../../art/weapons/c06.png'), w: 64, h: 64 },
   "c07": { src: require('../../art/weapons/c07.png'), w: 64, h: 64 },
   "c08": { src: require('../../art/weapons/c08.png'), w: 64, h: 64 },
+};
+
+export const LOADING: Record<string, ArtImage> = {
+  "loading_01": { src: require('../../art/loading/loading_01.jpg'), w: 720, h: 1564 },
+  "loading_02": { src: require('../../art/loading/loading_02.jpg'), w: 720, h: 1564 },
+  "loading_03": { src: require('../../art/loading/loading_03.jpg'), w: 720, h: 1564 },
 };
 
 export const EXPRESSIONS: Record<string, Partial<Record<"neutral" | "smile" | "happy" | "angry" | "sad" | "surprised" | "damaged", ArtImage>>> = {

@@ -88,7 +88,7 @@ function listFolder(name) {
 // 직업별 일러스트 → 캐릭터 표정 그림 (art/standing_src → art/expressions)
 importStanding();
 
-const groups = { BACKGROUNDS: 'backgrounds', STANDING: 'standing', UI_ICONS: 'ui', PORTRAITS: 'portraits', WEAPONS: 'weapons' };
+const groups = { BACKGROUNDS: 'backgrounds', STANDING: 'standing', UI_ICONS: 'ui', PORTRAITS: 'portraits', WEAPONS: 'weapons', LOADING: 'loading' };
 let index =
   '// 자동 생성 파일: 직접 고치지 말고 art/ 폴더에 그림을 넣거나 바꾼 뒤 `npm run art`\n' +
   '// (push하면 GitHub Actions가 다시 만들어요)\n' +

@@ -3,22 +3,23 @@
 import type { CharacterDef } from './characters';
 import type { StageDef } from './stages';
 
-export type MonsterKind = 's' | 'b' | 'k' | 'K';
+export type MonsterKind = 's' | 'b' | 'k' | 'K' | 'Q';
 
-export const MONSTER_KINDS: MonsterKind[] = ['s', 'b', 'k', 'K'];
+export const MONSTER_KINDS: MonsterKind[] = ['s', 'b', 'k', 'K', 'Q'];
 
 export const MONSTER_STATS: Record<
   MonsterKind,
-  { name: string; hp: number; atk: number; speed: number; size: number; sprite: 's' | 'b' | 'k' }
+  { name: string; hp: number; atk: number; speed: number; size: number; sprite: 's' | 'b' | 'k'; boss?: boolean; tint?: number }
 > = {
   s: { name: '슬라임', hp: 40, atk: 6, speed: 1.2, size: 1, sprite: 's' },
   b: { name: '박쥐', hp: 26, atk: 5, speed: 2.2, size: 1, sprite: 'b' },
   k: { name: '해골기사', hp: 80, atk: 10, speed: 1.0, size: 1, sprite: 'k' },
-  K: { name: '해골 왕', hp: 360, atk: 12, speed: 0.8, size: 1.7, sprite: 'k' }, // 보스: 스테이지 배율 없음
+  K: { name: '해골 왕', hp: 360, atk: 12, speed: 0.8, size: 1.7, sprite: 'k', boss: true, tint: 0xff9a9a },
+  Q: { name: '재의 사제', hp: 420, atk: 13, speed: 0.9, size: 1.8, sprite: 'k', boss: true, tint: 0xb79cff }, // 보스: 스테이지 배율 없음
 };
 
 /** 지나갈 수 없는 칸: # 벽, T 나무, R 바위 */
-export const BLOCKING = new Set(['#', 'T', 'R']);
+export const BLOCKING = new Set(['#', 'T', 'R', '~']);
 
 export type Monster = {
   id: number;
@@ -106,13 +107,13 @@ export function createBattle(hero: CharacterDef, stage: StageDef): BattleState {
       if (ch === 'P') {
         px = x + 0.5;
         py = y + 0.5;
-      } else if (ch === 's' || ch === 'b' || ch === 'k' || ch === 'K') {
-        const st = MONSTER_STATS[ch];
-        const m = ch === 'K' ? Math.max(1, mul * 0.55) : mul; // 보스는 배율을 덜 받음
+      } else if (ch in MONSTER_STATS) {
+        const st = MONSTER_STATS[ch as MonsterKind];
+        const m = st.boss ? Math.max(1, mul * 0.55) : mul; // 보스는 배율을 덜 받음
         const hp = Math.round(st.hp * m);
         monsters.push({
           id: nextId++,
-          kind: ch,
+          kind: ch as MonsterKind,
           x: x + 0.5,
           y: y + 0.5,
           hp,
