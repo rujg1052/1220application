@@ -29,6 +29,9 @@ import {
 import { Portrait, WeaponIcon } from '../game/Portrait';
 import { Bar, C, Stars } from '../ui';
 import { EdgeIcon, Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
+import { BOND_STORY } from '../game/bondStory';
+import type { StoryLine } from '../game/story';
+import StoryView from './StoryView';
 
 type Tab = 'info' | 'level' | 'bt' | 'weapon';
 
@@ -72,6 +75,7 @@ export default function CharacterDetailScreen({ route }: Props) {
   const [m, setM] = useState(0);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [episode, setEpisode] = useState<StoryLine[] | null>(null);
   const [tab, setTab] = useState<Tab>('info');
   useBond();
   const { width, height } = useWindowDimensions();
@@ -221,6 +225,22 @@ export default function CharacterDetailScreen({ route }: Props) {
                 전투에 나가면 피로가 쌓이고 1시간에 12씩 풀려요. 피로 {TIRED} 이상이면 공격력 -10%.
                 로비에서 말을 걸거나 함께 싸우면 호감도가 올라요{state.v3 ? ' (♥ 단계마다 보석)' : ''}.
               </Text>
+              {/* 인연 이야기: 호감도 단계에 따라 열림 */}
+              <View style={[styles.statRow, { flexWrap: 'wrap' }]}>
+                {(BOND_STORY[c.id] ?? []).map((ep) => {
+                  const open = affLevel(b.aff) >= ep.lv;
+                  return (
+                    <SceneButton
+                      key={ep.lv}
+                      small
+                      label={open ? `▶ ${ep.title}` : `🔒 ♥${ep.lv}에 열림`}
+                      color={open ? '#fbcfe8' : C.quiet}
+                      disabled={!open}
+                      onPress={() => setEpisode(ep.lines)}
+                    />
+                  );
+                })}
+              </View>
               {state.v3 && (
                 <View style={[styles.statRow, { alignItems: 'center' }]}>
                   <SceneButton
@@ -341,6 +361,11 @@ export default function CharacterDetailScreen({ route }: Props) {
       </View>
         )}
       </ScrollView>
+      {episode && (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 100, elevation: 100 }]}>
+          <StoryView lines={episode} onDone={() => setEpisode(null)} />
+        </View>
+      )}
     </Scene>
   );
 }
