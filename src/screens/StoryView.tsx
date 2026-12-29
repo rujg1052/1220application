@@ -35,7 +35,7 @@ export default function StoryView({ lines, ssrId, onDone }: Props) {
       let text = l.text;
       if (l.who === '$ssr' && !text) text = (ssrId && GREETING[ssrId]) || DEFAULT_GREETING;
       text = text.replace(/\{ssr\}/g, ssrName.split(' ').pop() ?? ssrName);
-      return { who, text, bg };
+      return { who, text, bg, mood: l.mood };
     });
   }, [lines, ssrId]);
 
@@ -130,7 +130,7 @@ export default function StoryView({ lines, ssrId, onDone }: Props) {
         <View style={styles.stage} pointerEvents="none">
           {char && (
             <Animated.View style={{ opacity: fade, transform: [{ translateY: lift }] }}>
-              <Standing id={char.id} height={height * 0.5} maxWidth={width * 0.62} breathe={false} />
+              <Standing id={char.id} height={height * 0.5} maxWidth={width * 0.62} mood={line.mood ?? 'neutral'} />
             </Animated.View>
           )}
         </View>

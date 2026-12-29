@@ -13,7 +13,10 @@ import { CHAPTERS, STAGES } from '../game/stages';
 import { BACKGROUNDS } from '../game/artIndex';
 import { C, grad, Popup, RewardChips, Stars } from '../ui';
 import { bondOf, TIRED } from '../game/bond';
-import { Chip, Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
+import { Chip, EdgeIcon, Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
+import { CHAPTER_END, loadSeen, markSeen, STAGE_STORY, STORY_TITLE } from '../game/mainStory';
+import type { StoryLine } from '../game/story';
+import StoryView from './StoryView';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Adventure'>;
 
@@ -28,6 +31,29 @@ const SPOTS = [
 
 export default function AdventureScreen({ navigation }: Props) {
   const { state, owned, selectedId, apply } = useGame();
+  // 메인 스토리: 처음 출격하는 스테이지는 장면부터, 본 장면은 '이야기'에서 다시 보기
+  const [seen, setSeen] = useState<Set<string>>(new Set());
+  const [story, setStory] = useState<{ lines: StoryLine[]; then?: () => void } | null>(null);
+  const [archive, setArchive] = useState(false);
+  useEffect(() => {
+    const f = () => loadSeen().then((s) => setSeen(new Set(s)));
+    f();
+    return navigation.addListener('focus', f);
+  }, [navigation]);
+  const sortie = (stageId: number) => {
+    const go = () => navigation.navigate('Battle', { stageId });
+    const key = `s${stageId}`;
+    if (STAGE_STORY[stageId] && !seen.has(key)) {
+      setStory({
+        lines: STAGE_STORY[stageId],
+        then: () => {
+          markSeen(key);
+          setSeen((x) => new Set(x).add(key));
+          go();
+        },
+      });
+    } else go();
+  };
   const stamina = useStamina();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -147,6 +173,9 @@ export default function AdventureScreen({ navigation }: Props) {
       })}
 
       <TopBar title="모험" only={['stamina']} />
+      <View style={[styles.storyBtn, { top: insets.top + 96 }]}>
+        <EdgeIcon icon="info" label="이야기" size={30} onPress={() => setArchive(true)} />
+      </View>
 
       {/* 장 이름 + 넘기기 */}
       <View style={[styles.chapter, { top: insets.top + 48 }]}>
@@ -237,7 +266,7 @@ export default function AdventureScreen({ navigation }: Props) {
                 label="출격"
                 sub={`스태미나 ${STAMINA_COST}`}
                 disabled={!hero || stamina.value < STAMINA_COST}
-                onPress={() => navigation.navigate('Battle', { stageId: sel.id })}
+                onPress={() => sortie(sel.id)}
                 style={{ flex: 1.4 }}
               />
               {stars(sel.id) >= 3 && (
@@ -268,6 +297,41 @@ export default function AdventureScreen({ navigation }: Props) {
       <Popup visible={!!sweepResult} title="소탕 완료" onClose={() => setSweepResult(null)}>
         {sweepResult && <RewardChips reward={sweepResult} />}
       </Popup>
+      {/* 다시 보기 목록 */}
+      <Popup visible={archive} title="이야기 다시 보기" onClose={() => setArchive(false)} closeLabel="닫기">
+        {Object.keys(STORY_TITLE).filter((k) => seen.has(k)).length === 0 ? (
+          <Text style={styles.small}>아직 본 이야기가 없어요. 스테이지에 처음 출격하면 이야기가 열려요.</Text>
+        ) : (
+          Object.entries(STORY_TITLE)
+            .filter(([k]) => seen.has(k))
+            .map(([k, title]) => (
+              <Pressable
+                key={k}
+                style={styles.storyRow}
+                onPress={() => {
+                  const n = Number(k.slice(1));
+                  setArchive(false);
+                  setStory({ lines: k.startsWith('e') ? CHAPTER_END[n] : STAGE_STORY[n] });
+                }}
+              >
+                <Text style={styles.storyRowText}>▶ {title}</Text>
+              </Pressable>
+            ))
+        )}
+      </Popup>
+
+      {story && (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 100, elevation: 100 }]}>
+          <StoryView
+            lines={story.lines}
+            onDone={() => {
+              const t = story.then;
+              setStory(null);
+              t?.();
+            }}
+          />
+        </View>
+      )}
     </Scene>
   );
 }
@@ -276,6 +340,9 @@ export default function AdventureScreen({ navigation }: Props) {
 const lamp = grad('to bottom', '#fff3cf', '#e9a94c');
 
 const styles = StyleSheet.create({
+  storyBtn: { position: 'absolute', left: 8 },
+  storyRow: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#ffffff14', alignSelf: 'stretch' },
+  storyRowText: { color: C.text, fontSize: 14, fontWeight: '700' },
   nodeWrap: { position: 'absolute', width: 120, alignItems: 'center' },
   heroOnMap: { position: 'absolute', bottom: '100%', marginBottom: -6 },
   node: {

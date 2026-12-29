@@ -8,7 +8,10 @@
 
 export type StoryBg = 'night' | 'fog' | 'field' | 'fort' | 'dawn';
 
-export type StoryLine = { who?: string; text: string; bg?: StoryBg };
+import type { Mood } from './bond';
+
+/** mood: 말하는 캐릭터 표정 (art/expressions). 없으면 neutral */
+export type StoryLine = { who?: string; text: string; bg?: StoryBg; mood?: Mood };
 
 export const STORY_BG: Record<StoryBg, { base: string; glow: string }> = {
   night: { base: '#0d0f1c', glow: '#2a2f5a' },

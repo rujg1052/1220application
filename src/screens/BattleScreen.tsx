@@ -10,6 +10,8 @@ import { growthMul, hardChar, fragName, hardParSeconds, parSeconds, Reward, TIRE
 import { STAGES } from '../game/stages';
 import BattleView, { type BattleEvent } from '../game/web/BattleView';
 import { BattleCast, BattleCastHandle } from './BattleCast';
+import { CHAPTER_END, loadSeen, markSeen } from '../game/mainStory';
+import StoryView from './StoryView';
 import { Button, C, RewardChips, Stars } from '../ui';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Battle'>;
@@ -28,6 +30,9 @@ export default function BattleScreen({ route, navigation }: Props) {
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' });
   const runRef = useRef<number | null>(null);
+  // 장 마지막 스테이지를 처음 깨면 마무리 이야기
+  const [ending, setEnding] = useState<'ready' | 'playing' | null>(null);
+  const endKey = `e${stage.id}`;
 
   const o = selectedId ? owned[selectedId] : undefined;
   // 전투 중 성장 정보가 바뀌어도 배율은 시작 때 값으로 고정
@@ -75,12 +80,15 @@ export default function BattleScreen({ route, navigation }: Props) {
           afterBattle(selectedId, r.won);
           noteBattle(selectedId, r.won, r.hpPct / 100); // 로비에서 전투 이야기·다친 표정
         }
+        if (r.won && !hard && CHAPTER_END[stage.id]) {
+          loadSeen().then((seen) => !seen.has(endKey) && setEnding('ready'));
+        }
         setPhase({ kind: 'result', ...r, stars: res.stars, reward: res.reward, refund: res.refund, affGems: res.aff_gems });
       } catch (e) {
         setPhase({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
       }
     },
-    [apply, selectedId]
+    [apply, selectedId, hard, stage.id, endKey]
   );
 
   if (!selectedId) {
@@ -169,9 +177,26 @@ export default function BattleScreen({ route, navigation }: Props) {
             ) : null}
             <View style={styles.buttons}>
               <Button label="다시 하기" onPress={start} style={{ flex: 1 }} />
-              <Button label="나가기" color={C.quiet} onPress={() => navigation.goBack()} style={{ flex: 1 }} />
+              {ending === 'ready' ? (
+                <Button label="이야기 보기" color={C.gem} onPress={() => setEnding('playing')} style={{ flex: 1 }} />
+              ) : (
+                <Button label="나가기" color={C.quiet} onPress={() => navigation.goBack()} style={{ flex: 1 }} />
+              )}
             </View>
           </View>
+        </View>
+      )}
+
+      {ending === 'playing' && CHAPTER_END[stage.id] && (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 100, elevation: 100 }]}>
+          <StoryView
+            lines={CHAPTER_END[stage.id]}
+            onDone={() => {
+              markSeen(endKey);
+              setEnding(null);
+              navigation.goBack();
+            }}
+          />
         </View>
       )}
     </View>
