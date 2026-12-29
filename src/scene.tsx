@@ -139,7 +139,7 @@ export function EdgeIcon({
 }
 
 // ---------------- 서 있는 캐릭터 ----------------
-function standingImage(id: string, mood: Mood) {
+export function standingImage(id: string, mood: Mood) {
   const ex = EXPRESSIONS[id];
   // 비슷한 표정으로 대신: smile↔happy, surprised → neutral
   const exact = ex?.[mood] ?? (mood === 'smile' ? ex?.happy : mood === 'happy' ? ex?.smile : undefined);

@@ -8,7 +8,8 @@ import { useGame } from '../game/GameContext';
 import { afterBattle, bondOf, noteBattle, TIRED } from '../game/bond';
 import { growthMul, hardChar, fragName, hardParSeconds, parSeconds, Reward, TIRED_ATK } from '../game/economy';
 import { STAGES } from '../game/stages';
-import BattleView from '../game/web/BattleView';
+import BattleView, { type BattleEvent } from '../game/web/BattleView';
+import { BattleCast, BattleCastHandle } from './BattleCast';
 import { Button, C, RewardChips, Stars } from '../ui';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Battle'>;
@@ -55,6 +56,10 @@ export default function BattleScreen({ route, navigation }: Props) {
   useEffect(() => {
     start();
   }, [start]);
+
+  // 초상·컷인: 전투 쪽 알림을 받아 표정을 바꿈
+  const cast = useRef<BattleCastHandle>(null);
+  const onEvent = useCallback(async (e: BattleEvent) => cast.current?.event(e), []);
 
   // 웹뷰(Phaser) 쪽에서 전투가 끝나면 불림
   const onFinish = useCallback(
@@ -108,9 +113,12 @@ export default function BattleScreen({ route, navigation }: Props) {
           atkMul={mul.atk}
           cdMul={mul.skillCd}
           onFinish={onFinish}
+          onEvent={onEvent}
           dom={{ style: { flex: 1 }, scrollEnabled: false, bounces: false } as never}
         />
       )}
+
+      {attempt > 0 && selectedId && <BattleCast key={attempt} ref={cast} heroId={selectedId} bottom={22} />}
 
       <SafeAreaView style={styles.topBar} edges={['top']} pointerEvents="box-none">
         <Pressable onPress={leave} style={styles.exit} hitSlop={10}>

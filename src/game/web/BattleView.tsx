@@ -37,8 +37,12 @@ type Props = {
   /** 하드 스테이지 */
   hard?: boolean;
   onFinish: (result: { won: boolean; ms: number; hpPct: number }) => Promise<void>;
+  /** 앱 쪽 초상·컷인용 알림 (맞음·회복·스킬·끝). hp는 0~1 */
+  onEvent?: (e: BattleEvent) => Promise<void>;
   dom?: import('expo/dom').DOMProps;
 };
+
+export type BattleEvent = { kind: 'hit' | 'heal' | 'skill' | 'won' | 'lost'; hp: number };
 
 type Shared = {
   hero: CharacterDef;
@@ -46,6 +50,7 @@ type Shared = {
   input: Input;
   state: BattleState | null;
   finish: (won: boolean, ms: number, hpPct: number) => void;
+  event: (e: BattleEvent) => void;
 };
 
 // ---------------- 전투 장면 ----------------
@@ -57,6 +62,8 @@ class BattleScene extends Phaser.Scene {
   private monsterSprites = new Map<number, { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; bar: Phaser.GameObjects.Graphics; lastHp: number; dead: boolean }>();
   private seenEffects = new Set<number>();
   private lastHeroHp = 0;
+  private lastSkillReady = 0;
+  private lastHitEvent = 0;
   private ended = false;
   private dirs: string[] = DIRS8;
   private heroFrame = T;
@@ -91,6 +98,7 @@ class BattleScene extends Phaser.Scene {
     this.s = createBattle(hero, stage);
     this.shared.state = this.s;
     this.lastHeroHp = this.s.player.hp;
+    this.lastSkillReady = this.s.player.skillReadyAt;
 
     this.drawMap(stage);
 
@@ -229,6 +237,14 @@ class BattleScene extends Phaser.Scene {
     else if (p.hitUntil > s.t) this.heroSprite.setTintFill(0xff5555);
     else this.heroSprite.clearTint();
 
+    const hpr = Math.max(0, p.hp / p.maxHp);
+    if (p.skillReadyAt > this.lastSkillReady) this.shared.event({ kind: 'skill', hp: hpr });
+    this.lastSkillReady = p.skillReadyAt;
+    if (p.hp !== this.lastHeroHp && this.time.now - this.lastHitEvent > 450) {
+      // 앱 쪽 알림은 너무 자주 보내지 않게
+      this.lastHitEvent = this.time.now;
+      this.shared.event({ kind: p.hp < this.lastHeroHp ? 'hit' : 'heal', hp: hpr });
+    }
     if (p.hp < this.lastHeroHp) {
       this.cameras.main.shake(120, 0.006);
       this.floatText(p.x * T, p.y * T - 18, `-${this.lastHeroHp - p.hp}`, '#ff6b6b');
@@ -305,6 +321,7 @@ class BattleScene extends Phaser.Scene {
       // 실제 시간 기준(웹뷰가 느려져도 결과 창은 제때 뜨게)
       const ms = s.t * 1000;
       const hpPct = Math.max(0, (s.player.hp / s.player.maxHp) * 100);
+      this.shared.event({ kind: won ? 'won' : 'lost', hp: hpPct / 100 });
       setTimeout(() => this.shared.finish(won, ms, hpPct), 1100);
     }
   }
@@ -513,7 +530,7 @@ class UIScene extends Phaser.Scene {
   }
 }
 
-export default function BattleView({ heroId, stageId, attempt, hard = false, hpMul = 1, atkMul = 1, cdMul = 1, onFinish }: Props) {
+export default function BattleView({ heroId, stageId, attempt, hard = false, hpMul = 1, atkMul = 1, cdMul = 1, onFinish, onEvent }: Props) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -535,6 +552,9 @@ export default function BattleView({ heroId, stageId, attempt, hard = false, hpM
       state: null,
       finish: (won, ms, hpPct) => {
         onFinish({ won, ms, hpPct }).catch(() => {});
+      },
+      event: (e) => {
+        onEvent?.(e)?.catch(() => {});
       },
     };
 
