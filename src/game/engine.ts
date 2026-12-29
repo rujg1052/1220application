@@ -34,6 +34,9 @@ export type Monster = {
   frozenUntil: number;
   hitUntil: number;
   aggro: boolean; // 플레이어를 쫓는 중인지
+  /** 보스 내려찍기: 다음에 쓸 시각, 예고 중인 자리 */
+  slamReadyAt?: number;
+  slam?: { x: number; y: number; at: number };
 };
 
 export type Effect = {
@@ -43,8 +46,8 @@ export type Effect = {
   r: number;
   color: string;
   until: number;
-  // 'ring' 범위 표시, 'hit' 타격 지점, 'line' 원거리 공격(x2,y2까지)
-  kind: 'ring' | 'hit' | 'line';
+  // 'ring' 범위 표시, 'hit' 타격 지점, 'line' 원거리 공격(x2,y2까지), 'warn' 보스 공격 예고(until에 터짐)
+  kind: 'ring' | 'hit' | 'line' | 'warn';
   x2?: number;
   y2?: number;
 };
@@ -87,6 +90,11 @@ const BODY = 0.32; // 몸 반지름(타일)
 const ATTACK_CD = 0.45;
 const TOUCH_CD = 1.0;
 const AGGRO_RANGE = 4.5;
+/** 보스 내려찍기: 예고 시간, 범위, 간격, 피해 배율 */
+const SLAM_WARN = 1.1;
+const SLAM_GAP = { K: 5.5, Q: 4.2 } as Partial<Record<MonsterKind, number>>;
+const SLAM_R = { K: 1.6, Q: 2.0 } as Partial<Record<MonsterKind, number>>;
+const SLAM_MUL = 1.8;
 const MIN_CLEAR = 3.2; // supabase/v2.sql stage_finish의 'too fast'(3초)보다 조금 길게 // 이 거리 안에 들어오거나 맞으면 쫓아옴
 
 export function createBattle(hero: CharacterDef, stage: StageDef): BattleState {
@@ -327,6 +335,26 @@ export function step(s: BattleState, dt: number, input: Input): void {
       const mx = ((p.x - m.x) / d) * m.speed * dt;
       const my = ((p.y - m.y) / d) * m.speed * dt;
       moveWithCollision(s, m, mx, my);
+    }
+    // 보스: 길잡이 발밑에 붉은 원으로 예고한 뒤 내려찍음 (원 밖으로 피하면 안 맞음)
+    const gap = SLAM_GAP[m.kind];
+    if (gap && m.aggro) {
+      if (m.slam && s.t >= m.slam.at) {
+        const r = SLAM_R[m.kind]!;
+        addEffect(s, { kind: 'ring', x: m.slam.x, y: m.slam.y, r, color: '#ff5a4a', until: s.t + 0.4 });
+        if (dist(p, m.slam) <= r && s.t >= p.shieldUntil) {
+          p.hp = Math.max(0, p.hp - Math.round(m.atk * SLAM_MUL));
+          p.hitUntil = s.t + 0.25;
+        }
+        m.slam = undefined;
+      } else if (!m.slam && s.t >= (m.slamReadyAt ?? s.t)) {
+        if (m.slamReadyAt === undefined) m.slamReadyAt = s.t + 2; // 처음 쫓기 시작하고 2초 뒤부터
+        else {
+          m.slam = { x: p.x, y: p.y, at: s.t + SLAM_WARN };
+          m.slamReadyAt = s.t + gap;
+          addEffect(s, { kind: 'warn', x: p.x, y: p.y, r: SLAM_R[m.kind]!, color: '#ff3b30', until: s.t + SLAM_WARN });
+        }
+      }
     }
     const reach = 0.85 * MONSTER_STATS[m.kind].size;
     if (d < reach && s.t >= m.touchReadyAt) {

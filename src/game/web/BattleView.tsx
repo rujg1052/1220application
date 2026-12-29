@@ -316,6 +316,12 @@ class BattleScene extends Phaser.Scene {
         const bolt = this.add.rectangle(e.x * T, e.y * T, 10, 3, color).setDepth(7000);
         bolt.setRotation(Math.atan2(e.y2 - e.y, e.x2 - e.x));
         this.tweens.add({ targets: bolt, x: e.x2 * T, y: e.y2 * T, duration: 110, onComplete: () => bolt.destroy() });
+      } else if (e.kind === 'warn') {
+        // 보스 공격 예고: 바닥에 붉은 원이 차오르고, 다 차면 터짐
+        const ms = Math.max(200, (e.until - s.t) * 1000);
+        const edge = this.add.circle(e.x * T, e.y * T, e.r * T, 0xff3b30, 0.12).setStrokeStyle(2, 0xff3b30, 0.9).setDepth(-5);
+        const fill = this.add.circle(e.x * T, e.y * T, e.r * T, 0xff3b30, 0.35).setScale(0.05).setDepth(-4);
+        this.tweens.add({ targets: fill, scale: 1, duration: ms, ease: 'Linear', onComplete: () => { fill.destroy(); edge.destroy(); } });
       } else if (e.kind === 'hit') {
         const slash = this.add.arc(e.x * T, e.y * T, 10, 200, 340, false, 0xffffff, 0).setStrokeStyle(2, 0xffffff, 0.9).setDepth(7000);
         this.tweens.add({ targets: slash, scale: 1.6, alpha: 0, duration: 140, onComplete: () => slash.destroy() });
