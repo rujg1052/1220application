@@ -193,9 +193,9 @@ export default function HomeScreen({ navigation }: Props) {
 
         {/* 왼쪽 위: 매일 챙기는 것 */}
         <View style={[styles.leftCol, { top: insets.top + 50 }]} pointerEvents="box-none">
-          <EdgeIcon icon="attend" label="출석" dot={!state.profile.att_claimed_today} onPress={() => setAttOpen(true)} />
-          <EdgeIcon icon="mission" label="임무" dot={missionDot} onPress={() => navigation.navigate('Missions')} />
-          <EdgeIcon icon="mail" label="우편" dot={state.mail_unread > 0} onPress={() => navigation.navigate('Mail')} />
+          <EdgeIcon testID="lobby-attend" icon="attend" label="출석" dot={!state.profile.att_claimed_today} onPress={() => setAttOpen(true)} />
+          <EdgeIcon testID="lobby-missions" icon="mission" label="임무" dot={missionDot} onPress={() => navigation.navigate('Missions')} />
+          <EdgeIcon testID="lobby-mail" icon="mail" label="우편" dot={state.mail_unread > 0} onPress={() => navigation.navigate('Mail')} />
           {isDev && <EdgeIcon icon="dev" label="개발" size={34} onPress={() => setDevOpen(true)} />}
         </View>
 
@@ -206,9 +206,9 @@ export default function HomeScreen({ navigation }: Props) {
 
         {/* 오른쪽 아래: 주요 기능 */}
         <View style={[styles.rightCol, { bottom: insets.bottom + 14 }]} pointerEvents="box-none">
-          <EdgeIcon icon="roster" label="캐릭터" onPress={() => navigation.navigate('Collection')} />
-          <EdgeIcon icon="gacha" label="모집" onPress={() => navigation.navigate('Gacha')} dot={state.profile.gems >= 900} />
-          <EdgeIcon icon="adventure" label="모험" size={60} disabled={!hero} onPress={() => navigation.navigate('Adventure')} />
+          <EdgeIcon testID="lobby-roster" icon="roster" label="캐릭터" onPress={() => navigation.navigate('Collection')} />
+          <EdgeIcon testID="lobby-gacha" icon="gacha" label="모집" onPress={() => navigation.navigate('Gacha')} dot={state.profile.gems >= 900} />
+          <EdgeIcon testID="lobby-adventure" icon="adventure" label="모험" size={60} disabled={!hero} onPress={() => navigation.navigate('Adventure')} />
         </View>
 
         {/* 왼쪽 아래: 지금 서 있는 캐릭터 */}

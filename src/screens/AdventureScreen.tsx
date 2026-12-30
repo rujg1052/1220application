@@ -146,6 +146,7 @@ export default function AdventureScreen({ navigation }: Props) {
             )}
             <Animated.View style={isCur ? { transform: [{ scale }] } : undefined}>
               <Pressable
+                testID={`stage-${s.id}`}
                 disabled={!open}
                 onPress={() => setOpenStage(s.id)}
                 style={[
@@ -174,7 +175,7 @@ export default function AdventureScreen({ navigation }: Props) {
 
       <TopBar title="모험" only={['stamina']} />
       <View style={[styles.storyBtn, { top: insets.top + 96 }]}>
-        <EdgeIcon icon="info" label="이야기" size={30} onPress={() => setArchive(true)} />
+        <EdgeIcon testID="adventure-story" icon="info" label="이야기" size={30} onPress={() => setArchive(true)} />
       </View>
 
       {/* 장 이름 + 넘기기 */}
@@ -263,6 +264,7 @@ export default function AdventureScreen({ navigation }: Props) {
             {error && <Text style={styles.error}>{error}</Text>}
             <View style={styles.row}>
               <SceneButton
+                testID="btn-sortie"
                 label="출격"
                 sub={`스태미나 ${STAMINA_COST}`}
                 disabled={!hero || stamina.value < STAMINA_COST}

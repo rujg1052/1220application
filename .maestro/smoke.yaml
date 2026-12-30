@@ -1,0 +1,56 @@
+# 휴대폰(또는 에뮬레이터)에서 돌리는 화면 흐름 검사. CI에서는 돌리지 않아요 (docs/qa/README.md 참고).
+#   설치: https://maestro.mobile.dev  →  maestro test .maestro/smoke.yaml
+#   대상: 시험용 앱 "아르투아 dev" (실제 앱이면 appId 끝의 .dev를 지우기)
+# 이 앱은 진짜 서버를 쓰므로 계정에 보석·스태미나가 조금 쓰여요. 버튼은 src의 testID로 찾음.
+appId: com.chinmokcho.memoapp.dev
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "lobby-adventure"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "닫기"
+    commands:
+      - tapOn: "닫기"
+- takeScreenshot: maestro-01-lobby
+# 모험 → 1-1 → 출격 (처음이면 이야기 건너뛰기) → 전투 5초
+- tapOn:
+    id: "lobby-adventure"
+- tapOn:
+    id: "stage-1"
+- takeScreenshot: maestro-02-adventure
+- tapOn:
+    id: "btn-sortie"
+- runFlow:
+    when:
+      visible:
+        id: "story-skip"
+    commands:
+      - tapOn:
+          id: "story-skip"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: maestro-03-battle
+- back
+- back
+# 캐릭터 목록 → 육성
+- extendedWaitUntil:
+    visible:
+      id: "lobby-roster"
+    timeout: 15000
+- tapOn:
+    id: "lobby-roster"
+- tapOn:
+    id: "roster-detail"
+- assertVisible: "능력치"
+- takeScreenshot: maestro-04-detail
+- back
+- back
+# 모집 화면만 열어 봄 (보석은 쓰지 않음)
+- tapOn:
+    id: "lobby-gacha"
+- assertVisible:
+    id: "gacha-10"
+- takeScreenshot: maestro-05-gacha

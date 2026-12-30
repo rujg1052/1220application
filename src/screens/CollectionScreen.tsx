@@ -65,7 +65,7 @@ export default function CollectionScreen({ navigation }: Props) {
                 {c.skillName} · <Text style={styles.meta}>{c.skillDesc}</Text>
               </Text>
               <View style={styles.actions}>
-                <SceneButton small label="육성" onPress={() => navigation.navigate('CharacterDetail', { id: c.id })} />
+                <SceneButton testID="roster-detail" small label="육성" onPress={() => navigation.navigate('CharacterDetail', { id: c.id })} />
                 <SceneButton
                   small
                   label={selectedId === c.id ? '대표 캐릭터' : '대표로 정하기'}

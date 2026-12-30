@@ -93,7 +93,7 @@ export default function StoryView({ lines, ssrId, onDone }: Props) {
   const nameColor = char ? RARITY_COLOR[char.rarity] : C.sub;
 
   return (
-    <Pressable style={[styles.root, { backgroundColor: bg.base }]} onPress={next}>
+    <Pressable testID="story-next" style={[styles.root, { backgroundColor: bg.base }]} onPress={next}>
       {bgImg ? (
         <Image source={bgImg.src} style={styles.bgImage} resizeMode="cover" />
       ) : (
@@ -122,7 +122,7 @@ export default function StoryView({ lines, ssrId, onDone }: Props) {
           <Text style={styles.progress}>
             {idx + 1} / {resolved.length}
           </Text>
-          <Pressable onPress={finish} hitSlop={12} style={styles.skip}>
+          <Pressable testID="story-skip" onPress={finish} hitSlop={12} style={styles.skip}>
             <Text style={styles.skipText}>건너뛰기 ▸▸</Text>
           </Pressable>
         </View>

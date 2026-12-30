@@ -1,7 +1,17 @@
-# push하면 EAS Update로 설치된 앱에 새 JS 번들을 보냅니다.
+# push하면 검사를 모두 통과한 뒤에만 EAS Update로 설치된 앱에 새 JS 번들을 보냅니다.
 #   dev 브랜치  → dev 채널     → 시험용 앱 "아르투아 dev"
 #   main 브랜치 → preview 채널 → 실제 앱 "아르투아"
-# dev에서 확인한 뒤 dev를 main에 합쳐(merge) push하면 실제 앱에 나갑니다.
+#
+# 순서: [test · db-test · web-smoke] → review(검수) → migrate(DB 적용) → update(OTA) / 실패하면 notify(디스코드)
+#   test      : tsc + Jest (모집 확률·천장·픽업, 지도·스토리, 전투 엔진, TS↔SQL 일치)
+#   db-test   : 빈 Postgres에 schema·v2·migrations를 깔고 pgTAP (보석 차감, 확률, RLS …)
+#   web-smoke : 웹 빌드를 Playwright로 눌러 보며 스크린샷 (가짜 서버 ?mock)
+#   review    : docs/qa/ACCEPTANCE.md + 스크린샷만 보고 판단 (만든 쪽과 분리)
+#   migrate   : supabase/migrations 를 실제 DB에 적용 (Secret SUPABASE_DB_URL 이 있을 때만)
+#   update    : EAS Update (위가 하나라도 실패하면 실행 안 됨)
+#   notify    : 실패 시 디스코드로 스크린샷과 함께 알림 (Secret DISCORD_WEBHOOK)
+# 자세한 설명: docs/qa/README.md
+#
 # runtimeVersion이 fingerprint라서, 네이티브(라이브러리·app.json 네이티브 설정)가 바뀐 업데이트는
 # 기존 APK에 적용되지 않습니다. 그때는 새 빌드를 만들고 npm run release로 앱 안 설치 배너를 띄웁니다:
 #   npx eas-cli build -p android --profile dev      (시험용)
@@ -11,17 +21,163 @@ name: Deploy to phone
 on:
   push:
     branches: [main, dev]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  update:
+  test:
+    name: 로직 테스트 (tsc + Jest)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 그림 묶기 (커밋된 파일과 같은지도 확인)
+        run: |
+          npm run art
+          git diff --stat --exit-code -- src/game/artIndex.ts src/game/web/artData.ts || { echo "::error::art/ 를 바꾸고 npm run art 결과를 커밋하지 않았어요"; exit 1; }
+      - name: 타입 검사
+        run: npx tsc --noEmit && npx tsc --noEmit -p tests
+      - name: 네이티브 변경 확인 (설치된 APK가 이 업데이트를 받을 수 있는지)
+        if: github.ref_name == 'main'
+        run: |
+          now=$(npx expo-updates fingerprint:generate --platform android 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).hash))")
+          apk=$(node -p "require('./release.json').runtimeVersion")
+          if [ "$now" != "$apk" ]; then
+            echo "::warning::fingerprint가 실제 APK($apk)와 달라요($now). 이 업데이트는 지금 설치된 앱에 적용되지 않으니 새 APK 빌드가 필요해요. (package.json scripts, .gitignore, 네이티브 라이브러리, app.json 바꾸면 달라짐)"
+          fi
+      - name: Jest
+        run: |
+          mkdir -p qa-out
+          set -o pipefail
+          npx jest --ci 2>&1 | tee qa-out/jest.log
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-test
+          path: qa-out/
+          if-no-files-found: ignore
+
+  db-test:
+    name: DB 테스트 (pgTAP)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Postgres 16 + pgTAP 준비
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-16 postgresql-16-pgtap libtap-parser-sourcehandler-pgtap-perl >/dev/null
+          sudo systemctl start postgresql
+          sudo -u postgres psql -qc "alter user postgres password 'postgres'"
+      - name: schema → v2 → migrations(두 번) → pgTAP
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: bash scripts/qa/db-test.sh
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-db
+          path: qa-out/
+          if-no-files-found: ignore
+
+  web-smoke:
+    name: 화면 검사 (웹 + Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run art
+      - name: 웹 빌드
+        run: npx expo export -p web --output-dir qa-dist 2>&1 | tail -n 20
+      - name: Playwright 준비
+        run: |
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: 흐름 검사 + 스크린샷
+        run: |
+          node scripts/qa/web-smoke.mjs qa-dist qa-out/web
+      - name: 요약에 결과 표
+        if: always()
+        run: '[ -f qa-out/web/report.md ] && cat qa-out/web/report.md >> "$GITHUB_STEP_SUMMARY" || true'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-web
+          path: qa-out/web/
+          if-no-files-found: ignore
+
+  review:
+    name: 검수 (완료 기준 + 스크린샷만)
+    needs: web-smoke
+    if: always() && needs.web-smoke.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      # 소스 전체가 아니라 기준 문서와 검수 스크립트만 가져옴
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            docs/qa
+            scripts/qa/review.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-web
+          path: qa-out/web
+        continue-on-error: true
+      - run: node scripts/qa/review.mjs docs/qa/ACCEPTANCE.md qa-out/web
+
+  migrate:
+    name: DB 적용 (supabase db push)
+    needs: [test, db-test, web-smoke, review]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secret 확인
+        id: check
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::warning::SUPABASE_DB_URL Secret이 없어 DB 적용을 건너뜀 (docs/qa/README.md 참고)"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.skip != 'true'
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: 적용할 migration 미리 보기
+        if: steps.check.outputs.skip != 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --dry-run
+      - name: 적용
+        if: steps.check.outputs.skip != 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --yes
+
+  update:
+    name: OTA 배포 (EAS Update)
+    needs: [test, db-test, web-smoke, review, migrate]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,9 +214,10 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          if ! eas update --channel "$CHANNEL" --environment preview --platform android --message "$COMMIT_MSG" --non-interactive 2>&1 | tee update.log; then
+          mkdir -p qa-out
+          if ! eas update --channel "$CHANNEL" --environment preview --platform android --message "$COMMIT_MSG" --non-interactive 2>&1 | tee qa-out/update.log; then
             # 실패 원인을 Actions 화면의 Annotations에 남김
-            tail -n 10 update.log | sed 's/\x1b\[[0-9;]*m//g' | while IFS= read -r line; do echo "::error::$line"; done
+            tail -n 10 qa-out/update.log | sed 's/\x1b\[[0-9;]*m//g' | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
         env:
@@ -69,3 +226,40 @@ jobs:
           CHANNEL: ${{ github.ref_name == 'dev' && 'dev' || 'preview' }}
           # 시험용 앱은 설정이 달라(app.config.js) 같은 값으로 runtimeVersion을 계산해야 함
           APP_VARIANT: ${{ github.ref_name == 'dev' && 'dev' || '' }}
+
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-update
+          path: qa-out/
+          if-no-files-found: ignore
+
+  notify:
+    name: 실패 알림 (디스코드)
+    needs: [test, db-test, web-smoke, review, migrate, update]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/qa
+      - uses: actions/download-artifact@v4
+        with:
+          path: qa-out
+        continue-on-error: true
+      - name: 실패한 단계 정리
+        run: |
+          {
+            echo "브랜치 ${{ github.ref_name }} · ${{ github.sha }}"
+            echo "${{ github.event.head_commit.message || github.event_name }}" | head -n 1
+            echo "test=${{ needs.test.result }} db-test=${{ needs['db-test'].result }} web=${{ needs['web-smoke'].result }} review=${{ needs.review.result }} migrate=${{ needs.migrate.result }} update=${{ needs.update.result }}"
+            echo "OTA 배포는 막혔어요."
+            echo "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            for f in qa-out/*/report.md; do [ -f "$f" ] && { echo; grep -E '❌' "$f" | head -n 6; }; done
+            for f in qa-out/*/jest.log qa-out/*/db.log qa-out/*/update.log; do [ -f "$f" ] && { echo; echo "[$f]"; grep -E 'FAIL|✕|not ok|ERROR|error' "$f" | head -n 8; }; done
+          } > qa-summary.txt
+          cat qa-summary.txt
+      - name: 디스코드로 보내기
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: bash scripts/qa/discord.sh "❌ 아르투아 검사 실패" qa-summary.txt qa-out/qa-web qa-out/qa-test qa-out/qa-db

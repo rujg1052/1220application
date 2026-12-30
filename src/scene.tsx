@@ -113,6 +113,7 @@ export function EdgeIcon({
   size = 40,
   disabled,
   style,
+  testID,
 }: {
   icon: string;
   label?: string;
@@ -121,9 +122,12 @@ export function EdgeIcon({
   size?: number;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** 자동 검사(Maestro·웹 테스트)가 찾는 이름 */
+  testID?: string;
 }) {
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
       disabled={disabled}
       hitSlop={6}
@@ -307,6 +311,7 @@ export function SceneButton({
   color = C.primary,
   style,
   small,
+  testID,
 }: {
   label: string;
   sub?: string;
@@ -315,9 +320,11 @@ export function SceneButton({
   color?: string;
   style?: StyleProp<ViewStyle>;
   small?: boolean;
+  testID?: string;
 }) {
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [

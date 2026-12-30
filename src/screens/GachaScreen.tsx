@@ -168,6 +168,7 @@ export default function GachaScreen() {
         {error && <Text style={styles.error}>{error}</Text>}
         <View style={styles.buttons}>
           <SceneButton
+            testID="gacha-1"
             label="1회 모집"
             sub={`보석 ${GACHA_COST[1]}`}
             onPress={() => pull(1)}
@@ -176,6 +177,7 @@ export default function GachaScreen() {
             style={{ flex: 1 }}
           />
           <SceneButton
+            testID="gacha-10"
             label="10회 모집"
             sub={`보석 ${GACHA_COST[10]} · SR 이상 1명`}
             onPress={() => pull(10)}
@@ -205,7 +207,7 @@ export default function GachaScreen() {
                   disabled={busy || gems < GACHA_COST[lastCount]}
                   style={{ flex: 1 }}
                 />
-                <SceneButton label="확인" onPress={() => setResults(null)} style={{ flex: 1 }} />
+                <SceneButton testID="gacha-ok" label="확인" onPress={() => setResults(null)} style={{ flex: 1 }} />
               </>
             }
           />
