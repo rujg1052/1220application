@@ -26,7 +26,7 @@ function versionLabel(): string {
   if (Updates.isEmbeddedLaunch || !Updates.createdAt) return '설치 버전';
   const d = Updates.createdAt;
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `업데이트 ${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `✅ 업데이트 ${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export default function HomeScreen({ navigation }: Props) {
