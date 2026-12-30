@@ -12,6 +12,7 @@
 | A3 | adventure | 1-1 출격 → (처음이면 이야기) → 전투 화면(canvas)이 뜬다 | adventure-03-battle |
 | A4 | gacha | 모집 화면에 10회 모집 버튼이 보이고, 누르면 결과가 나온다 | gacha-01-banner, gacha-02-result |
 | A5 | roster | 캐릭터 목록 → 육성 화면에 능력치가 보인다 | roster-01-list, roster-02-detail |
+| A7 | autobattle | 자동전투·2배속으로 1-1을 손대지 않고 클리어 창까지 간다 | autobattle-01-auto, autobattle-02-clear |
 | A6 | tutorial | 처음 시작하면 프롤로그 이야기가 뜬다 | tutorial-01-prologue |
 
 ## 기계 검사 (모두 통과해야 OTA 배포)

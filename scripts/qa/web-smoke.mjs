@@ -118,6 +118,21 @@ await flow('adventure', '?mock', async ({ page, see, tap, shot }) => {
   await shot('battle');
 });
 
+// 자동전투 + 2배속으로 1-1을 끝까지 (손대지 않고 클리어 창까지 가는지)
+await flow('autobattle', '?mock', async ({ page, see, tap, shot }) => {
+  await page.evaluate(() => localStorage.setItem('battle:prefs:v1', JSON.stringify({ auto: true, speed: 2 })));
+  await tap('lobby-adventure');
+  await tap('stage-1');
+  await tap('btn-sortie');
+  const skip = page.getByTestId('story-skip');
+  await page.waitForTimeout(1200);
+  if (await skip.first().isVisible().catch(() => false)) await skip.first().click();
+  await page.waitForTimeout(2500);
+  await shot('auto');
+  await see('클리어!', 40000);
+  await shot('clear');
+});
+
 await flow('gacha', '?mock', async ({ page, tap, see, shot }) => {
   await tap('lobby-gacha');
   await see('gacha-10');
