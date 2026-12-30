@@ -4,8 +4,8 @@ import { CHARACTER_BY_ID, type CharacterDef, type Rarity } from './characters';
 
 /** 캐릭터 조각 이름에 쓰는 짧은 이름 */
 export const fragName = (id: string) => CHARACTER_BY_ID[id]?.name.split(' ').pop() ?? id;
-/** 하드 스테이지가 주는 조각의 주인 (supabase/v4.sql _hard_char와 같음) */
-export const HARD_CHAR = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08', 'c07', 'c08', 'c01', 'c02', 'c03', 'c04', 'c08'];
+/** 하드 스테이지가 주는 조각의 주인 (supabase/v5.sql _hard_char와 같음) */
+export const HARD_CHAR = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08', 'c07', 'c08', 'c01', 'c02', 'c03', 'c04', 'c08', 'c05', 'c06', 'c07', 'c01', 'c08'];
 export const hardChar = (stage: number) => HARD_CHAR[stage - 1];
 export const HARD_STAMINA = 20;
 export const HARD_DAILY = 3;

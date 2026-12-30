@@ -3,9 +3,9 @@
 import type { CharacterDef } from './characters';
 import type { StageDef } from './stages';
 
-export type MonsterKind = 's' | 'b' | 'k' | 'K' | 'Q';
+export type MonsterKind = 's' | 'b' | 'k' | 'K' | 'Q' | 'Z';
 
-export const MONSTER_KINDS: MonsterKind[] = ['s', 'b', 'k', 'K', 'Q'];
+export const MONSTER_KINDS: MonsterKind[] = ['s', 'b', 'k', 'K', 'Q', 'Z'];
 
 export const MONSTER_STATS: Record<
   MonsterKind,
@@ -14,12 +14,14 @@ export const MONSTER_STATS: Record<
   s: { name: '슬라임', hp: 40, atk: 6, speed: 1.2, size: 1, sprite: 's' },
   b: { name: '박쥐', hp: 26, atk: 5, speed: 2.2, size: 1, sprite: 'b' },
   k: { name: '해골기사', hp: 80, atk: 10, speed: 1.0, size: 1, sprite: 'k' },
+  // 보스(boss): 스테이지 배율을 덜 받고, 붉은 원으로 예고하는 내려찍기를 씀
   K: { name: '해골 왕', hp: 360, atk: 12, speed: 0.8, size: 1.7, sprite: 'k', boss: true, tint: 0xff9a9a },
-  Q: { name: '재의 사제', hp: 420, atk: 13, speed: 0.9, size: 1.8, sprite: 'k', boss: true, tint: 0xb79cff }, // 보스: 스테이지 배율 없음
+  Q: { name: '재의 사제', hp: 420, atk: 13, speed: 0.9, size: 1.8, sprite: 'k', boss: true, tint: 0xb79cff },
+  Z: { name: '별을 삼킨 자', hp: 520, atk: 14, speed: 1.0, size: 2.0, sprite: 'k', boss: true, tint: 0xffe7a0 },
 };
 
 /** 지나갈 수 없는 칸: # 벽, T 나무, R 바위 */
-export const BLOCKING = new Set(['#', 'T', 'R', '~']);
+export const BLOCKING = new Set(['#', 'T', 'R', '~', '^']);
 
 export type Monster = {
   id: number;
@@ -92,8 +94,8 @@ const TOUCH_CD = 1.0;
 const AGGRO_RANGE = 4.5;
 /** 보스 내려찍기: 예고 시간, 범위, 간격, 피해 배율 */
 const SLAM_WARN = 1.1;
-const SLAM_GAP = { K: 5.5, Q: 4.2 } as Partial<Record<MonsterKind, number>>;
-const SLAM_R = { K: 1.6, Q: 2.0 } as Partial<Record<MonsterKind, number>>;
+const SLAM_GAP = { K: 5.5, Q: 4.2, Z: 3.6 } as Partial<Record<MonsterKind, number>>;
+const SLAM_R = { K: 1.6, Q: 2.0, Z: 2.2 } as Partial<Record<MonsterKind, number>>;
 const SLAM_MUL = 1.8;
 const MIN_CLEAR = 3.2; // supabase/v2.sql stage_finish의 'too fast'(3초)보다 조금 길게 // 이 거리 안에 들어오거나 맞으면 쫓아옴
 

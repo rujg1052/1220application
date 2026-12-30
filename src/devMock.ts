@@ -41,10 +41,10 @@ const state: ServerState = {
     { id: 'c05', count: 2, level: 20, exp: 300, breakthrough: 0, shards: 1, weapon_level: 0 },
     { id: 'c07', count: 7, level: 34, exp: 800, breakthrough: 5, shards: 1, weapon_level: 2 },
   ],
-  // ?mock&ch3 이면 1·2장을 다 깬 상태 (3장 확인용)
+  // ?mock&ch3 이면 1·2장, ?mock&ch4 면 1~3장을 다 깬 상태 (새 장 확인용)
   stages:
-    typeof location !== 'undefined' && location.search.includes('ch3')
-      ? Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i + 1), 3]))
+    typeof location !== 'undefined' && /ch[34]/.test(location.search)
+      ? Object.fromEntries(Array.from({ length: location.search.includes('ch4') ? 15 : 10 }, (_, i) => [String(i + 1), 3]))
       : { '1': 3, '2': 3, '3': 2, '4': 1 },
   missions: [
     { id: 'd_login', period: 'daily', title: '접속하기', target: 1, progress: 1, claimed: true, reward: { stamina: 20 } },

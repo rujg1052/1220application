@@ -6,6 +6,7 @@ export const BACKGROUNDS: Record<string, ArtImage> = {
   "adventure": { src: require('../../art/backgrounds/adventure.png'), w: 540, h: 1200 },
   "adventure2": { src: require('../../art/backgrounds/adventure2.png'), w: 540, h: 1200 },
   "adventure3": { src: require('../../art/backgrounds/adventure3.png'), w: 540, h: 1200 },
+  "adventure4": { src: require('../../art/backgrounds/adventure4.png'), w: 540, h: 1200 },
   "detail": { src: require('../../art/backgrounds/detail.png'), w: 540, h: 1200 },
   "gacha": { src: require('../../art/backgrounds/gacha.png'), w: 540, h: 1200 },
   "lobby": { src: require('../../art/backgrounds/lobby.png'), w: 540, h: 1200 },
@@ -17,6 +18,7 @@ export const BACKGROUNDS: Record<string, ArtImage> = {
   "story_fog": { src: require('../../art/backgrounds/story_fog.png'), w: 540, h: 1200 },
   "story_fort": { src: require('../../art/backgrounds/story_fort.png'), w: 540, h: 1200 },
   "story_night": { src: require('../../art/backgrounds/story_night.png'), w: 540, h: 1200 },
+  "story_sky": { src: require('../../art/backgrounds/story_sky.png'), w: 540, h: 1200 },
   "story_sunken": { src: require('../../art/backgrounds/story_sunken.png'), w: 540, h: 1200 },
   "title": { src: require('../../art/backgrounds/title.png'), w: 540, h: 1200 },
 };

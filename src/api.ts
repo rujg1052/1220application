@@ -44,7 +44,7 @@ const SERVER_ERRORS: Record<string, string> = {
   'already checked in': '오늘은 이미 출석했어요.',
   'nothing to claim': '받을 보상이 없어요.',
   'stage locked': '앞 스테이지를 먼저 클리어하세요.',
-  'invalid stage': '이 스테이지는 서버 업데이트(supabase/v4.sql) 뒤에 열려요.',
+  'invalid stage': '이 스테이지는 서버 업데이트(supabase/v5.sql) 뒤에 열려요.',
   'need 3 stars': '별 3개로 클리어해야 소탕할 수 있어요.',
   'max level': '이미 최대 레벨이에요.',
   'max breakthrough': '이미 최대 돌파예요.',

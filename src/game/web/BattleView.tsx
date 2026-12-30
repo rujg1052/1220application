@@ -184,6 +184,16 @@ class BattleScene extends Phaser.Scene {
           this.add.image(px, py, 'tiles', at(x, y - 1) === '~' ? 9 : 10).setDepth(-20);
           continue;
         }
+        if (ch === '^') {
+          // 하늘 낭떠러지: 위가 섬이면 섬 가장자리
+          this.add.image(px, py, 'tiles', at(x, y - 1) === '^' ? 15 : 16).setDepth(-20);
+          continue;
+        }
+        if (stage.floor === 'cloud') {
+          // 4장: 구름 바닥, 길(=)은 금빛 별길
+          this.add.image(px, py, 'tiles', ch === '=' ? 17 : ch === 'R' ? 13 : 14).setDepth(-20);
+          continue;
+        }
         if (stage.floor === 'stone') {
           // 3장: 젖은 돌바닥 (가끔 이끼 낀 돌), 길(=)은 붉은 융단
           this.add.image(px, py, 'tiles', ch === '=' ? 11 : ch === 'R' ? 13 : n < 0.2 ? 12 : 8).setDepth(-20);

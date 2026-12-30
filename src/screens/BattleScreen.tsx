@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   exitText: { color: '#fff', fontSize: 16, fontWeight: '800' },
-  tired: { marginLeft: 10, marginTop: 6, color: '#ff9a7a', fontSize: 11, fontWeight: '800', textShadowColor: '#000', textShadowRadius: 3 },
+  tired: { alignSelf: 'flex-start', marginLeft: 10, marginTop: 6, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, overflow: 'hidden', backgroundColor: '#000000aa', color: '#ff9a7a', fontSize: 11, fontWeight: '800' },
   overlay: {
     position: 'absolute',
     left: 0,

@@ -6,7 +6,7 @@
 //   text: 대사. {ssr} 은 그 SSR 캐릭터 이름으로 바뀌어요.
 //   bg:  배경 분위기. 한 번 바꾸면 다음 줄들도 그대로 유지돼요.
 
-export type StoryBg = 'night' | 'fog' | 'field' | 'fort' | 'dawn' | 'sunken';
+export type StoryBg = 'night' | 'fog' | 'field' | 'fort' | 'dawn' | 'sunken' | 'sky';
 
 import type { Mood } from './bond';
 
@@ -20,6 +20,7 @@ export const STORY_BG: Record<StoryBg, { base: string; glow: string }> = {
   fort: { base: '#221a14', glow: '#8a5a2b' },
   dawn: { base: '#2a1c2c', glow: '#f0a35e' },
   sunken: { base: '#0a1a24', glow: '#2f7f8f' },
+  sky: { base: '#2a2d5a', glow: '#f3d9a8' },
 };
 
 export const STORY: Record<'prologue' | 'afterBattle' | 'beforeGacha' | 'afterGacha', StoryLine[]> = {
