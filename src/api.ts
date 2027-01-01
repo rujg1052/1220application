@@ -118,28 +118,76 @@ async function rpc3<T>(name: string, args: Record<string, unknown>, old?: () => 
 }
 const V3_NEEDED = '서버가 아직 새 버전이 아니에요 (supabase/v3.sql 실행 필요).';
 
+/**
+ * supabase/v6.sql(파티 출전·피격 별·별등의 탑)이 있으면 true. 없으면 리더 혼자 기록되는 v3 함수로,
+ * 별 ②는 예전처럼 체력 50% 기준. null이면 아직 모름.
+ */
+export let serverV6: boolean | null = null;
+const V6_NEEDED = '별등의 탑은 서버 업데이트(supabase/v6.sql) 뒤에 열려요.';
+async function rpc6<T>(name: string, args: Record<string, unknown>, old?: () => Promise<T>): Promise<T> {
+  if (serverV6 === false) {
+    if (old) return old();
+    throw new Error(V6_NEEDED);
+  }
+  try {
+    const r = await rpc<T>(name, args);
+    serverV6 = true;
+    return r;
+  } catch (e) {
+    if (e instanceof RpcError && e.missing) {
+      serverV6 = false;
+      if (old) return old();
+      throw new Error(V6_NEEDED);
+    }
+    throw e;
+  }
+}
+/** 별 ② 조건: 서버 v6이면 리더 피격 5회 이하, 아니면 체력 50% 이상 */
+export const starRule = (): 'hits' | 'hp' => (serverV6 === false ? 'hp' : 'hits');
+
+type FinishResult = WithState & {
+  won: boolean;
+  stars?: number;
+  prev_stars?: number;
+  par_sec?: number;
+  reward?: Reward;
+  refund?: number;
+  expired?: boolean;
+  aff_gems?: number;
+  star_rule?: 'hits';
+};
+
 type WithState = { state: ServerState };
 
 export const api = {
   getState: () => rpc3<ServerState>('get_state_v3', {}, () => rpc<ServerState>('get_state')),
   attendance: () => rpc<WithState & { day: number; reward: Reward }>('claim_attendance'),
-  stageStart: (stage: number, char: string, hard = false) =>
-    rpc3<WithState & { run_id: number }>('stage_start_v3', { p_stage: stage, p_char: char, p_hard: hard }, hard
-      ? undefined
-      : () => rpc<WithState & { run_id: number }>('stage_start', { p_stage: stage })),
-  stageFinish: (run: number, won: boolean, clearMs: number, hpPct: number) =>
-    rpc3<
-      WithState & {
-        won: boolean;
-        stars?: number;
-        prev_stars?: number;
-        par_sec?: number;
-        reward?: Reward;
-        refund?: number;
-        expired?: boolean;
-        aff_gems?: number;
-      }
-    >('stage_finish_v3', {
+  /** 파티(리더가 맨 앞, 1~3명)로 출격 */
+  stageStart: (stage: number, party: string[], hard = false) =>
+    rpc6<WithState & { run_id: number }>('stage_start_v6', { p_stage: stage, p_chars: party, p_hard: hard }, () =>
+      rpc3<WithState & { run_id: number }>('stage_start_v3', { p_stage: stage, p_char: party[0], p_hard: hard }, hard
+        ? undefined
+        : () => rpc<WithState & { run_id: number }>('stage_start', { p_stage: stage }))),
+  /** hits: 리더가 맞은 횟수 (v6 별 조건) */
+  stageFinish: (run: number, won: boolean, clearMs: number, hpPct: number, hits = 0) =>
+    rpc6<FinishResult>('stage_finish_v6', {
+      p_run: run,
+      p_won: won,
+      p_clear_ms: Math.round(clearMs),
+      p_hp_pct: Math.round(hpPct),
+      p_hits: hits,
+    }, () => api.stageFinishV3(run, won, clearMs, hpPct)),
+  /** 별등의 탑 */
+  towerState: () => rpc6<{ best: number }>('tower_state', {}),
+  towerStart: (floor: number, party: string[]) => rpc6<{ run_id: number; best: number }>('tower_start', { p_floor: floor, p_chars: party }),
+  towerFinish: (run: number, won: boolean, clearMs: number) =>
+    rpc6<WithState & { won: boolean; floor?: number; best: number; reward?: Reward }>('tower_finish', {
+      p_run: run,
+      p_won: won,
+      p_clear_ms: Math.round(clearMs),
+    }),
+  stageFinishV3: (run: number, won: boolean, clearMs: number, hpPct: number) =>
+    rpc3<FinishResult>('stage_finish_v3', {
       p_run: run,
       p_won: won,
       p_clear_ms: Math.round(clearMs),

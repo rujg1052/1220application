@@ -4,7 +4,13 @@
 //   - 보스의 붉은 원 안에 있으면 원 밖으로 피함
 //   - 원거리 캐릭터는 너무 붙은 적에게서 조금 물러남
 //   - 스킬은 맞힐 적이 있을 때(회복은 체력이 줄었을 때) 씀
-import { BattleState, Input } from './engine';
+//   - 일부러 사람보다 조금 둔하게: 붉은 원은 0.45초 늦게 알아채고, 부채꼴·돌진 예고는 안 피함,
+//     스킬은 준비되고 1초 뒤에 씀 (직접 조작하면 더 잘할 수 있게)
+//   - 동료(리더가 아닌 파티원)는 리더 근처 적을 노리고, 적이 없으면 리더를 따라감
+import { BattleState, Input, step } from './engine';
+
+const REACT = 0.45; // 원 예고를 알아채는 데 걸리는 시간
+const SKILL_LAG = 1.0;
 
 const DIRS = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
@@ -67,15 +73,27 @@ function walkable(s: BattleState, x: number, y: number) {
   return tx >= 0 && ty >= 0 && tx < s.cols && ty < s.rows && !s.walls[ty][tx];
 }
 
-export function autoInput(s: BattleState): Input {
-  const p = s.player;
-  const hero = s.hero;
+export function autoInput(s: BattleState, idx: number = s.leader): Input {
+  const p = s.party[idx];
+  const hero = p.def;
   const out: Input = { dx: 0, dy: 0, attack: false, skill: false };
-  const live = s.monsters.filter((m) => m.hp > 0);
+  if (!p || p.down) return out;
+  const lead = s.party[s.leader];
+  const isAlly = idx !== s.leader;
+  let live = s.monsters.filter((m) => m.hp > 0);
+  // 동료: 리더 6칸 안의 적만 노림, 없으면 리더 곁으로
+  if (isAlly) {
+    live = live.filter((m) => Math.hypot(m.x - lead.x, m.y - lead.y) < 6 || Math.hypot(m.x - p.x, m.y - p.y) < hero.range + 0.5);
+    if (!live.length) {
+      const d = Math.hypot(lead.x - p.x, lead.y - p.y);
+      if (d > 1.6) return { ...pathTo(s, p, lead), attack: false, skill: false };
+      return out;
+    }
+  }
   if (!live.length) return out;
 
-  // 1) 보스 예고 원 피하기
-  const warn = s.effects.find((e) => e.kind === 'warn' && Math.hypot(p.x - e.x, p.y - e.y) < e.r + 0.45);
+  // 1) 보스 예고 원 피하기 (조금 늦게 알아챔)
+  const warn = s.effects.find((e) => e.kind === 'warn' && s.t - e.born >= REACT && Math.hypot(p.x - e.x, p.y - e.y) < e.r + 0.45);
   if (warn && s.t >= p.shieldUntil) {
     let best: [number, number] | null = null;
     let bestScore = -Infinity;
@@ -113,8 +131,8 @@ export function autoInput(s: BattleState): Input {
   }
   const d = Math.hypot(target.x - p.x, target.y - p.y);
 
-  // 3) 스킬
-  if (s.t >= p.skillReadyAt) {
+  // 3) 스킬 (준비되고 조금 뒤에)
+  if (s.t >= p.skillReadyAt + SKILL_LAG) {
     const near = (r: number) => live.filter((m) => Math.hypot(m.x - p.x, m.y - p.y) <= r).length;
     switch (hero.skill) {
       case 'spin': out.skill = near(1.8) >= 1; break;
@@ -124,7 +142,7 @@ export function autoInput(s: BattleState): Input {
       case 'dash': out.skill = d < 3 && clearLine(s, p, target); break;
       case 'freeze': out.skill = near(5) >= 2 || (near(4) >= 1 && live.length <= 2); break;
       case 'breath': out.skill = near(7) >= 1; break;
-      case 'heal': out.skill = p.hp < p.maxHp * 0.6 || (near(2.5) >= 2 && p.hp < p.maxHp * 0.9); break;
+      case 'heal': out.skill = s.party.some((o) => !o.down && o.hp < o.maxHp * 0.6) || (near(2.5) >= 2 && p.hp < p.maxHp * 0.9); break;
     }
   }
 
@@ -147,22 +165,28 @@ export function autoInput(s: BattleState): Input {
     return out;
   }
 
-  // 5) 길 따라가기: 직선으로 보이는 가장 먼 길 칸까지 바로 감 (모서리에 걸리지 않게 칸 가운데로)
+  // 5) 길 따라가기
+  const mv = pathTo(s, p, target);
+  out.dx = mv.dx;
+  out.dy = mv.dy;
+  return out;
+}
+
+/** 칸 단위 길찾기로 target 쪽 이동 방향 (직선으로 보이는 가장 먼 길 칸으로) */
+function pathTo(s: BattleState, p: { x: number; y: number }, target: { x: number; y: number }): { dx: number; dy: number } {
+  const from = tileOf(p);
+  const { dist, prev } = bfs(s, from);
   const goal = tileOf(target);
   let k = goal.y * s.cols + goal.x;
-  if (dist[k] < 0) {
-    // 길이 없으면(그럴 일은 없지만) 직선으로
-    out.dx = (target.x - p.x) / d;
-    out.dy = (target.y - p.y) / d;
-    return out;
-  }
+  const d = Math.hypot(target.x - p.x, target.y - p.y) || 1;
+  if (dist[k] < 0) return { dx: (target.x - p.x) / d, dy: (target.y - p.y) / d };
   const path: Cell[] = [];
   while (k >= 0 && k !== from.y * s.cols + from.x) {
     const x = k % s.cols;
     path.push({ x, y: (k - x) / s.cols });
     k = prev[k];
   }
-  path.reverse(); // 다음 칸부터 목표 칸까지
+  path.reverse();
   let aim: { x: number; y: number } = path.length ? { x: path[0].x + 0.5, y: path[0].y + 0.5 } : target;
   for (let i = Math.min(path.length - 1, 8); i >= 0; i--) {
     const c = { x: path[i].x + 0.5, y: path[i].y + 0.5 };
@@ -175,9 +199,11 @@ export function autoInput(s: BattleState): Input {
   const ax = aim.x - p.x;
   const ay = aim.y - p.y;
   const al = Math.hypot(ax, ay);
-  if (al > 0.02) {
-    out.dx = ax / al;
-    out.dy = ay / al;
-  }
-  return out;
+  return al > 0.02 ? { dx: ax / al, dy: ay / al } : { dx: 0, dy: 0 };
+}
+
+/** 리더는 leaderInput(없으면 자동), 동료는 자동으로 한 번 진행 (시험·화면 공용) */
+export function autoStep(s: BattleState, dt: number, leaderInput?: Input): void {
+  const allies = s.party.map((_, i) => (i === s.leader ? undefined : autoInput(s, i)));
+  step(s, dt, leaderInput ?? autoInput(s), allies);
 }

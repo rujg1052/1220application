@@ -95,6 +95,14 @@ export function afterBattle(id: string, won: boolean) {
   update(id, (b) => ({ ...b, fatigue: Math.min(100, b.fatigue + (won ? 18 : 26)), aff: b.aff + (won ? 3 : 1) }));
 }
 
+/** 파티 전투 뒤(서버가 없을 때): 리더는 afterBattle, 동료는 조금 덜, 쉰 캐릭터는 피로 -8 (supabase/v6.sql과 같음) */
+export function afterPartyBattle(party: string[], won: boolean, all: string[]) {
+  if (server) return;
+  if (party[0]) afterBattle(party[0], won);
+  for (const id of party.slice(1)) update(id, (b) => ({ ...b, fatigue: Math.min(100, b.fatigue + (won ? 12 : 18)), aff: b.aff + (won ? 2 : 1) }));
+  for (const id of all) if (!party.includes(id)) update(id, (b) => ({ ...b, fatigue: Math.max(0, b.fatigue - 8) }));
+}
+
 /** 로비에서 눌렀을 때(서버가 없을 때): 하루 5번까지 호감도 +1 */
 export function tapAffLocal(id: string) {
   const day = new Date().toDateString();

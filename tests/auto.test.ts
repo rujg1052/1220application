@@ -34,3 +34,32 @@ test('자동전투는 보스의 붉은 원을 피함', () => {
   expect(warns).toBeGreaterThanOrEqual(4);
   expect(hitsInside).toBeLessThanOrEqual(1);
 });
+
+// ---------- 밸런스 (리뷰 2번: 다시 어긋나지 않게) ----------
+import { autoStep } from '../src/game/auto';
+import { growthMul } from '../src/game/economy';
+import { CHARACTER_BY_ID, CharacterDef } from '../src/game/characters';
+
+const grow = (c: CharacterDef, lv: number, bt = 0, w = 0) => {
+  const m = growthMul({ level: lv, breakthrough: bt, weapon_level: w });
+  return { ...c, hp: Math.round(c.hp * m.hp), atk: Math.round(c.atk * m.atk), skillCd: c.skillCd * m.skillCd };
+};
+function clears(ids: string[], lv: number, bt = 0, w = 0) {
+  let n = 0;
+  for (const st of STAGES) {
+    const s = createBattle(ids.map((i) => grow(CHARACTER_BY_ID[i], lv, bt, w)), st);
+    while (s.status === 'playing' && s.t < 240) autoStep(s, 1 / 30);
+    if (s.status === 'won') n++;
+  }
+  return n;
+}
+
+test('밸런스: 레벨 1 아리 혼자 자동으로는 14개를 못 넘김 (예전엔 18개)', () => {
+  expect(clears(['c08'], 1)).toBeLessThan(14);
+});
+test('밸런스: 근접 루도 다 키우면(60·돌파5·무기10) 자동으로 18개 이상', () => {
+  expect(clears(['c01'], 60, 5, 10)).toBeGreaterThanOrEqual(18);
+});
+test('밸런스: 같은 레벨이면 3명 파티가 혼자보다 더 멀리 감', () => {
+  expect(clears(['c01', 'c02', 'c03'], 30)).toBeGreaterThan(clears(['c01'], 30));
+});

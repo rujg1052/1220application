@@ -35,7 +35,7 @@ test('migrations 폴더의 SQL이 원본과 같음', () => {
   const dir = join(__dirname, '..', 'supabase', 'migrations');
   const files = require('fs').readdirSync(dir) as string[];
   const pick = (name: string) => files.find((f) => f.endsWith(`_${name}.sql`));
-  for (const name of ['v3', 'v5']) {
+  for (const name of ['v3', 'v5', 'v6']) {
     const f = pick(name);
     expect(f).toBeDefined();
     expect(readFileSync(join(dir, f!), 'utf8')).toBe(sql(`${name}.sql`));

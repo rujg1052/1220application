@@ -3,6 +3,7 @@
 // 3장 지형: ~ 물 (못 지나감), 돌바닥은 StageDef.floor = 'stone'
 // 4장 지형: ^ 하늘 낭떠러지 (못 지나감), 구름 바닥은 floor = 'cloud', = 는 금빛 별길
 // 등장: P 시작 위치, s 슬라임, b 박쥐, k 해골기사, K 해골 왕, Q 재의 사제(3장 보스), Z 별을 삼킨 자(4장 보스)
+// 행동이 다른 적(a 궁수, c 돌진 박쥐, m 큰 슬라임, h 치유 박쥐)은 spice()가 장마다 일부 적을 바꿔 넣음
 // 보상·별 조건은 서버(supabase/v2.sql)가 정함. 스테이지를 늘리면 서버의 최대 스테이지(10)도 같이 바꿔야 함
 export type StageDef = {
   id: number;
@@ -357,7 +358,7 @@ const CHAPTER2_NAMES = ['밤의 초원', '안개 숲', '울림 동굴', '불타�
 // 2장은 슬라임 일부가 해골기사로 바뀜
 const harden = (row: string, i: number) => (i % 3 === 1 ? row.replace(/s/g, 'k') : row);
 
-const SPAWN = /[PsbkKQZ]/;
+const SPAWN = /[PsbkacmhKQZ]/;
 
 /**
  * 지도를 가로·세로 2배로 키움: 한 칸 → 2×2칸. 벽·나무·바위·길·꽃은 4칸 모두 채우고,
@@ -383,16 +384,38 @@ export function widen(map: string[]): string[] {
   return [big[0], ...big.slice(2, -2), big[big.length - 1]].map(trim);
 }
 
+// 장마다 새 행동의 적을 섞음: [원래 적, 바꿀 적, n번째마다, 나머지]
+const SPICE: Record<number, [string, string, number, number][]> = {
+  2: [['s', 'm', 3, 0], ['b', 'c', 2, 0]],
+  3: [['k', 'a', 2, 0], ['b', 'h', 3, 1], ['s', 'm', 4, 0], ['b', 'c', 3, 0]],
+  4: [['k', 'a', 3, 0], ['b', 'c', 2, 0], ['b', 'h', 3, 1], ['s', 'm', 3, 0]],
+};
+export function spice(map: string[], chapter: number): string[] {
+  const rules = SPICE[chapter];
+  if (!rules) return map;
+  const count: Record<string, number> = {};
+  return map.map((row) =>
+    [...row]
+      .map((ch) => {
+        if (!'sbk'.includes(ch)) return ch;
+        const i = (count[ch] = (count[ch] ?? -1) + 1);
+        const r = rules.find(([from, , n, rest]) => from === ch && i % n === rest);
+        return r ? r[1] : ch;
+      })
+      .join(''),
+  );
+}
+
 export const STAGES: StageDef[] = [
   ...CHAPTER1.map((st) => ({ ...st, chapter: 1, map: widen(st.map) })),
   ...CHAPTER1.map((st, i) => ({
     id: st.id + 5,
     chapter: 2,
     name: CHAPTER2_NAMES[i],
-    map: widen(st.map.map(harden)),
+    map: spice(widen(st.map.map(harden)), 2),
   })),
-  ...CHAPTER3.map((st) => ({ ...st, chapter: 3, floor: 'stone' as const, map: widen(st.map) })),
-  ...CHAPTER4.map((st) => ({ ...st, chapter: 4, floor: 'cloud' as const, map: widen(st.map) })),
+  ...CHAPTER3.map((st) => ({ ...st, chapter: 3, floor: 'stone' as const, map: spice(widen(st.map), 3) })),
+  ...CHAPTER4.map((st) => ({ ...st, chapter: 4, floor: 'cloud' as const, map: spice(widen(st.map), 4) })),
 ];
 
 export const CHAPTERS = [

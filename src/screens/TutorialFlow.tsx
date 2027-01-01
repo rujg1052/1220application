@@ -97,7 +97,8 @@ function TutorialBattle({ onWin }: { onWin: () => void }) {
   return (
     <View style={styles.root}>
       <BattleView
-        heroId={TUTORIAL_HERO}
+        heroIds={[TUTORIAL_HERO]}
+        muls={[]}
         stageId={TUTORIAL_STAGE}
         attempt={attempt}
         onFinish={onFinish}

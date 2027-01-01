@@ -84,6 +84,9 @@ const mails: Mail[] = [
 
 let devUnlocked = false;
 let mockRun: { char: string; hard: boolean; stage: number } | null = null;
+let mockParty: string[] = [];
+let mockTower = typeof location !== 'undefined' && /[?&]tower=(\d+)/.test(location.search) ? Number(RegExp.$1) : 0;
+let mockTowerRun = 1;
 
 export async function mockRpc(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 150));
@@ -135,6 +138,38 @@ export async function mockRpc(name: string, args: Record<string, unknown> = {}):
         return { state: snap(), won, stars: 3, reward: { credits: 600, items: { [frag]: 3, snack: 1 } } };
       }
       return { state: snap(), won, stars: 2, reward: { gems: 170, credits: 450, items: { exp_s: 2 } } };
+    }
+    // v6: 파티·피격 별·별등의 탑
+    case 'stage_start_v6': {
+      const party = (args.p_chars as string[]) ?? [];
+      mockParty = party;
+      return mockRpc('stage_start_v3', { ...args, p_char: party[0] });
+    }
+    case 'stage_finish_v6': {
+      const won = !!args.p_won;
+      const r = (await mockRpc('stage_finish_v3', args)) as Record<string, unknown>;
+      for (const id of mockParty.slice(1)) bond(id, won ? 2 : 1, won ? 12 : 18);
+      for (const id of Object.keys(state.bonds!)) if (!mockParty.includes(id)) bond(id, 0, -8);
+      const stars = won ? 1 + (Number(args.p_hits) <= 5 ? 1 : 0) + 1 : undefined;
+      return { ...r, stars: mockRun?.hard ? r.stars : stars, star_rule: 'hits', state: snap() };
+    }
+    case 'tower_state':
+      return { best: mockTower };
+    case 'tower_start': {
+      const f = Number(args.p_floor);
+      if (f < 1 || f > mockTower + 1) throw new Error('invalid floor');
+      mockTowerRun = f;
+      return { run_id: 7, best: mockTower };
+    }
+    case 'tower_finish': {
+      const won = !!args.p_won;
+      let reward: Record<string, unknown> | undefined;
+      if (won && mockTowerRun > mockTower) {
+        mockTower = mockTowerRun;
+        reward = { gems: 30 + (mockTowerRun % 5 === 0 ? 70 : 0), credits: 300 + 50 * mockTowerRun, items: { exp_s: 2 + Math.floor(mockTowerRun / 5) } };
+        state.profile.gems += reward.gems as number;
+      }
+      return { won, floor: mockTowerRun, best: mockTower, reward, state: snap() };
     }
     case 'bond_tap': {
       const id = String(args.p_char);

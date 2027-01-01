@@ -9,6 +9,8 @@ import GachaScreen from './src/screens/GachaScreen';
 import CollectionScreen from './src/screens/CollectionScreen';
 import AdventureScreen from './src/screens/AdventureScreen';
 import BattleScreen from './src/screens/BattleScreen';
+import PartyScreen from './src/screens/PartyScreen';
+import TowerScreen from './src/screens/TowerScreen';
 import CharacterDetailScreen from './src/screens/CharacterDetailScreen';
 import MissionsScreen from './src/screens/MissionsScreen';
 import MailScreen from './src/screens/MailScreen';
@@ -20,7 +22,9 @@ export type RootStackParamList = {
   Gacha: undefined;
   Collection: undefined;
   Adventure: undefined;
-  Battle: { stageId: number; hard?: boolean };
+  Battle: { stageId: number; hard?: boolean; floor?: number };
+  Tower: undefined;
+  Party: undefined;
   CharacterDetail: { id: string };
   Missions: undefined;
   Mail: undefined;
@@ -53,6 +57,8 @@ export default function App() {
             <Stack.Screen name="Missions" component={MissionsScreen} />
             <Stack.Screen name="Mail" component={MailScreen} />
             <Stack.Screen name="Battle" component={BattleScreen} options={{ gestureEnabled: false }} />
+            <Stack.Screen name="Party" component={PartyScreen} />
+            <Stack.Screen name="Tower" component={TowerScreen} />
           </Stack.Navigator>
         </NavigationContainer>
       </GameProvider>

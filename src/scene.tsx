@@ -282,7 +282,7 @@ export function TopBar({
     <View style={[styles.top, { paddingTop: insets.top + 4 }]} pointerEvents="box-none">
       <Shade side="top" height={insets.top + 64} opacity={0.75} />
       {back && (
-        <Pressable onPress={() => nav.goBack()} hitSlop={10} style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}>
+        <Pressable testID="topbar-back" onPress={() => nav.goBack()} hitSlop={10} style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}>
           <UiIcon name="back" size={26} />
         </Pressable>
       )}

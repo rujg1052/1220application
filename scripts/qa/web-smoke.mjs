@@ -133,6 +133,26 @@ await flow('autobattle', '?mock', async ({ page, see, tap, shot }) => {
   await shot('clear');
 });
 
+await flow('party', '?mock&tower=4', async ({ page, see, tap, shot }) => {
+  await page.evaluate(() => localStorage.setItem('battle:prefs:v1', JSON.stringify({ auto: true, speed: 2 })));
+  await tap('lobby-adventure');
+  await tap('adventure-party');
+  await see('파티 편성');
+  await tap('party-pick-c07');
+  await tap('party-pick-c02');
+  await see('동료 2');
+  await shot('picker');
+  await tap('topbar-back');
+  await tap('adventure-tower');
+  await see('5층');
+  await shot('tower');
+  await tap('tower-go');
+  await page.waitForTimeout(3000);
+  await shot('battle');
+  await see('클리어!', 60000);
+  await shot('clear');
+});
+
 await flow('gacha', '?mock', async ({ page, tap, see, shot }) => {
   await tap('lobby-gacha');
   await see('gacha-10');

@@ -4,7 +4,8 @@ import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
-import { api } from '../api';
+import { api, starRule } from '../api';
+import { HIT_STAR_LIMIT } from '../game/engine';
 import { useGame, useStamina } from '../game/GameContext';
 import { CHARACTER_BY_ID } from '../game/characters';
 import { firstClearGems, fragName, HARD_DAILY, HARD_STAMINA, hardChar, hardParSeconds, parSeconds, power, Reward, STAMINA_COST, stageReward } from '../game/economy';
@@ -30,7 +31,13 @@ const SPOTS = [
 ];
 
 export default function AdventureScreen({ navigation }: Props) {
-  const { state, owned, selectedId, apply } = useGame();
+  const { state, owned, selectedId, party, apply } = useGame();
+  const [, bump] = useState(0);
+  useEffect(() => {
+    // 서버에 v6(피격 별)이 있는지 한 번 확인해서 별 조건 문구를 맞춤
+    api.towerState().catch(() => {}).finally(() => bump((n) => n + 1));
+  }, []);
+  const star2 = starRule() === 'hits' ? `리더 피격 ${HIT_STAR_LIMIT}회 이하` : '체력 50% 이상';
   // 메인 스토리: 처음 출격하는 스테이지는 장면부터, 본 장면은 '이야기'에서 다시 보기
   const [seen, setSeen] = useState<Set<string>>(new Set());
   const [story, setStory] = useState<{ lines: StoryLine[]; then?: () => void } | null>(null);
@@ -176,6 +183,7 @@ export default function AdventureScreen({ navigation }: Props) {
       <TopBar title="모험" only={['stamina']} />
       <View style={[styles.storyBtn, { top: insets.top + 96 }]}>
         <EdgeIcon testID="adventure-story" icon="info" label="이야기" size={30} onPress={() => setArchive(true)} />
+        <EdgeIcon testID="adventure-tower" icon="star" label="별등의 탑" size={30} onPress={() => navigation.navigate('Tower')} style={{ marginTop: 8 }} />
       </View>
 
       {/* 장 이름 + 넘기기 */}
@@ -205,12 +213,17 @@ export default function AdventureScreen({ navigation }: Props) {
 
       {/* 왼쪽 아래: 출전 캐릭터 (바꾸러 가기) */}
       {hero && !sel && (
-        <Pressable style={[styles.heroBtn, { bottom: insets.bottom + 14 }]} onPress={() => navigation.navigate('Collection')}>
+        <Pressable testID="adventure-party" style={[styles.heroBtn, { bottom: insets.bottom + 14 }]} onPress={() => navigation.navigate('Party')}>
           <Portrait id={hero.id} size={44} />
+          {party.slice(1).map((id) => (
+            <Portrait key={id} id={id} size={32} />
+          ))}
           <View>
-            <Text style={styles.heroName}>{hero.name}</Text>
-            <Text style={styles.small}>전투력 {power(hero, owned[hero.id]).toLocaleString()} · 바꾸기 ›</Text>
-            {bondOf(hero.id).fatigue >= TIRED && <Text style={[styles.small, { color: '#ff9a7a' }]}>지쳐 있어요 · 공격력 -10%</Text>}
+            <Text style={styles.heroName}>{party.length > 1 ? `${hero.name} 외 ${party.length - 1}명` : hero.name}</Text>
+            <Text style={styles.small}>
+              전투력 {party.reduce((a, id) => a + power(CHARACTER_BY_ID[id], owned[id]), 0).toLocaleString()} · 파티 편성 ›
+            </Text>
+            {party.some((id) => bondOf(id).fatigue >= TIRED) && <Text style={[styles.small, { color: '#ff9a7a' }]}>지친 캐릭터가 있어요 · 공격력 -10%</Text>}
           </View>
         </Pressable>
       )}
@@ -230,7 +243,7 @@ export default function AdventureScreen({ navigation }: Props) {
             {hard ? (
               <>
                 <Text style={styles.small}>
-                  별 조건: ① 클리어 ② 체력 50% 이상 ③ {hardParSeconds(sel.id)}초 안에 · 적이 1.6배 강해요
+                  별 조건: ① 클리어 ② {star2} ③ {hardParSeconds(sel.id)}초 안에 · 적이 1.6배 강해요
                 </Text>
                 <View style={{ alignItems: 'flex-start' }}>
                   <RewardChips reward={{ credits: 500 + 100 * sel.id, items: { ['frag_' + hardChar(sel.id)]: 2, snack: 1 } }} size="s" />
@@ -252,7 +265,7 @@ export default function AdventureScreen({ navigation }: Props) {
               </>
             ) : (
             <>
-            <Text style={styles.small}>별 조건: ① 클리어 ② 체력 50% 이상 ③ {parSeconds(sel.id)}초 안에</Text>
+            <Text style={styles.small}>별 조건: ① 클리어 ② {star2} ③ {parSeconds(sel.id)}초 안에</Text>
             <View style={{ alignItems: 'flex-start' }}>
               <RewardChips reward={stageReward(sel.id)} size="s" />
             </View>

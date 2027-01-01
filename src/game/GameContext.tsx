@@ -15,6 +15,9 @@ type GameCtx = {
   /** 보유 캐릭터 id → 정보 */
   owned: Record<string, OwnedChar>;
   selectedId: string | null;
+  /** 출전 파티 (리더가 맨 앞, 1~3명). selectedId = party[0] */
+  party: string[];
+  setParty: (ids: string[]) => void;
   refresh: () => Promise<void>;
   /** 서버 함수가 돌려준 새 상태 반영 */
   apply: (s: ServerState) => void;
@@ -25,12 +28,14 @@ type GameCtx = {
 
 const GameContext = createContext<GameCtx | null>(null);
 const SELECTED_KEY = 'game:selectedCharacter';
+const PARTY_KEY = 'game:party:v1';
 
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>(isServerConfigured ? 'loading' : 'unconfigured');
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<ServerState | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [partyIds, setPartyIds] = useState<string[]>([]);
   const [receivedAt, setReceivedAt] = useState(0);
   const loaded = useRef(false);
 
@@ -61,6 +66,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     AsyncStorage.getItem(SELECTED_KEY).then((id) => id && setSelectedId(id));
+    AsyncStorage.getItem(PARTY_KEY).then((v) => {
+      try {
+        const ids = JSON.parse(v || '[]');
+        if (Array.isArray(ids)) setPartyIds(ids.filter((x) => typeof x === 'string').slice(0, 3));
+      } catch {}
+    });
     refresh();
     // 앱으로 돌아올 때마다 (스태미나·날짜가 바뀌었을 수 있으니) 다시 받기
     const sub = AppState.addEventListener('change', (st) => {
@@ -69,10 +80,32 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [refresh]);
 
+  const saveParty = useCallback((ids: string[]) => {
+    setPartyIds(ids);
+    AsyncStorage.setItem(PARTY_KEY, JSON.stringify(ids)).catch(() => {});
+  }, []);
+
+  // 캐릭터 고르기(목록 화면) = 리더로. 이미 파티에 있으면 맨 앞으로
   const select = useCallback((id: string) => {
     setSelectedId(id);
     AsyncStorage.setItem(SELECTED_KEY, id).catch(() => {});
+    setPartyIds((prev) => {
+      const next = [id, ...prev.filter((x) => x !== id)].slice(0, 3);
+      AsyncStorage.setItem(PARTY_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
   }, []);
+
+  const setParty = useCallback(
+    (ids: string[]) => {
+      const clean = [...new Set(ids)].slice(0, 3);
+      if (!clean.length) return;
+      saveParty(clean);
+      setSelectedId(clean[0]);
+      AsyncStorage.setItem(SELECTED_KEY, clean[0]).catch(() => {});
+    },
+    [saveParty]
+  );
 
   const owned = useMemo(() => {
     const out: Record<string, OwnedChar> = {};
@@ -83,6 +116,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   // 선택한 캐릭터가 없으면 보유 중 첫 캐릭터로
   const effectiveSelected =
     selectedId && owned[selectedId] ? selectedId : (state?.characters[0]?.id ?? null);
+  // 파티: 가진 캐릭터만, 리더(effectiveSelected)가 맨 앞
+  const party = useMemo(() => {
+    if (!effectiveSelected) return [];
+    return [effectiveSelected, ...partyIds.filter((id) => id !== effectiveSelected && owned[id])].slice(0, 3);
+  }, [effectiveSelected, partyIds, owned]);
 
   const value = useMemo(
     () => ({
@@ -91,12 +129,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       state,
       owned,
       selectedId: effectiveSelected,
+      party,
+      setParty,
       refresh,
       apply,
       select,
       receivedAt,
     }),
-    [status, error, state, owned, effectiveSelected, refresh, apply, select, receivedAt]
+    [status, error, state, owned, effectiveSelected, party, setParty, refresh, apply, select, receivedAt]
   );
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;

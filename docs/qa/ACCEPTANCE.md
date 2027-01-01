@@ -13,6 +13,7 @@
 | A4 | gacha | 모집 화면에 10회 모집 버튼이 보이고, 누르면 결과가 나온다 | gacha-01-banner, gacha-02-result |
 | A5 | roster | 캐릭터 목록 → 육성 화면에 능력치가 보인다 | roster-01-list, roster-02-detail |
 | A7 | autobattle | 자동전투·2배속으로 1-1을 손대지 않고 클리어 창까지 간다 | autobattle-01-auto, autobattle-02-clear |
+| A8 | party | 파티 편성에서 동료 2명을 넣고, 별등의 탑 5층(수호자)을 3명이 자동으로 깨서 클리어 창까지 간다. 전투 화면 오른쪽에 동료 얼굴 버튼 2개가 보인다 | party-01-picker, party-02-tower, party-03-battle, party-04-clear |
 | A6 | tutorial | 처음 시작하면 프롤로그 이야기가 뜬다 | tutorial-01-prologue |
 
 ## 기계 검사 (모두 통과해야 OTA 배포)
