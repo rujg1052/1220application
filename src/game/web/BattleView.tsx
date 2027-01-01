@@ -32,19 +32,81 @@ const DIRS8 = ['down', 'down_left', 'left', 'up_left', 'up', 'up_right', 'right'
 const DIRS4 = ['down', 'left', 'right', 'up'];
 const BY_ANGLE = ['right', 'down_right', 'down', 'down_left', 'left', 'up_left', 'up', 'up_right'];
 
-/** 자동전투·배속 설정 (다음 전투에도 유지) */
+/** 자동전투·배속·소리 설정 (다음 전투에도 유지) */
 const PREF_KEY = 'battle:prefs:v1';
-function loadPrefs(): { auto: boolean; speed: 1 | 2 } {
+type Prefs = { auto: boolean; speed: 1 | 2; sound: boolean };
+function loadPrefs(): Prefs {
   try {
     const v = JSON.parse(window.localStorage.getItem(PREF_KEY) || '{}');
-    return { auto: v.auto !== false, speed: v.speed === 2 ? 2 : 1 };
+    return { auto: v.auto !== false, speed: v.speed === 2 ? 2 : 1, sound: v.sound !== false };
   } catch {
-    return { auto: true, speed: 1 };
+    return { auto: true, speed: 1, sound: true };
   }
 }
-function savePrefs(p: { auto: boolean; speed: 1 | 2 }) {
+function savePrefs(p: Prefs) {
   try {
     window.localStorage.setItem(PREF_KEY, JSON.stringify(p));
+  } catch {}
+}
+
+// ---------------- 효과음: 파일 없이 WebAudio로 직접 만든 소리 (저작권 걱정 없음) ----------------
+type Sfx = 'hit' | 'crit' | 'skill' | 'hurt' | 'kill' | 'boss' | 'heal' | 'warn' | 'win' | 'lose';
+let audio: AudioContext | null = null;
+const lastPlay: Partial<Record<Sfx, number>> = {};
+function sfx(kind: Sfx) {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    audio = audio ?? new Ctx();
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+    const a = audio;
+    const now = a.currentTime;
+    // 같은 소리가 한꺼번에 겹치지 않게
+    if ((lastPlay[kind] ?? -1) > now - (kind === 'hit' ? 0.06 : 0.1)) return;
+    lastPlay[kind] = now;
+    const master = a.createGain();
+    master.gain.value = 0.18;
+    master.connect(a.destination);
+    const tone = (type: OscillatorType, f0: number, f1: number, dur: number, at = 0, vol = 1) => {
+      const o = a.createOscillator();
+      const g = a.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, now + at);
+      o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + at + dur);
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.exponentialRampToValueAtTime(vol, now + at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + at + dur);
+      o.connect(g).connect(master);
+      o.start(now + at);
+      o.stop(now + at + dur + 0.02);
+    };
+    const noise = (dur: number, freq: number, at = 0, vol = 1) => {
+      const len = Math.floor(a.sampleRate * dur);
+      const buf = a.createBuffer(1, len, a.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = a.createBufferSource();
+      src.buffer = buf;
+      const f = a.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = freq;
+      const g = a.createGain();
+      g.gain.value = vol;
+      src.connect(f).connect(g).connect(master);
+      src.start(now + at);
+    };
+    switch (kind) {
+      case 'hit': noise(0.07, 1800, 0, 0.7); tone('square', 320, 140, 0.06, 0, 0.25); break;
+      case 'crit': noise(0.12, 2600, 0, 0.9); tone('square', 880, 220, 0.12, 0, 0.35); tone('triangle', 1320, 660, 0.1, 0.02, 0.3); break;
+      case 'skill': tone('sawtooth', 220, 880, 0.18, 0, 0.3); tone('triangle', 660, 1320, 0.22, 0.05, 0.3); noise(0.2, 1200, 0.02, 0.4); break;
+      case 'hurt': tone('square', 200, 80, 0.14, 0, 0.45); noise(0.08, 600, 0, 0.5); break;
+      case 'kill': tone('triangle', 520, 1040, 0.08, 0, 0.35); tone('triangle', 780, 1560, 0.1, 0.05, 0.3); break;
+      case 'boss': noise(0.5, 300, 0, 1); tone('sawtooth', 120, 40, 0.5, 0, 0.5); break;
+      case 'heal': tone('sine', 660, 990, 0.2, 0, 0.35); tone('sine', 990, 1320, 0.25, 0.08, 0.3); break;
+      case 'warn': tone('square', 440, 440, 0.07, 0, 0.2); tone('square', 440, 440, 0.07, 0.12, 0.2); break;
+      case 'win': [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.18, i * 0.11, 0.35)); break;
+      case 'lose': [392, 330, 262].forEach((f, i) => tone('triangle', f, f * 0.97, 0.26, i * 0.18, 0.3)); break;
+    }
   } catch {}
 }
 
@@ -85,6 +147,7 @@ type Shared = {
   state: BattleState | null;
   auto: boolean;
   speed: 1 | 2;
+  sound: boolean;
   /** 실제로 흐른 시간(ms). 2배속이어도 서버에는 이 시간을 보냄 (서버의 너무 빠른 클리어 검사와 맞춤) */
   realMs: number;
   starRule: 'hits' | 'hp';
@@ -290,6 +353,10 @@ class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: y - (big ? 26 : 18), alpha: 0, delay: big ? 180 : 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
 
+  private play(kind: Sfx) {
+    if (this.shared.sound) sfx(kind);
+  }
+
   private burst(x: number, y: number, color: number, count = 8) {
     const em = this.add.particles(x, y, 'dot', {
       speed: { min: 40, max: 120 },
@@ -359,10 +426,19 @@ class BattleScene extends Phaser.Scene {
     for (const p of s.pops) {
       if (this.seenPops.has(p.id)) continue;
       this.seenPops.add(p.id);
-      if (p.kind === 'crit') this.floatText(p.x * T, p.y * T - 18, `${p.amount}!`, '#ffd34d', true);
-      else if (p.kind === 'dmg') this.floatText(p.x * T, p.y * T - 16, `${p.amount}`, '#ffffff');
-      else if (p.kind === 'hurt') this.floatText(p.x * T, p.y * T - 18, `-${p.amount}`, '#ff6b6b');
-      else this.floatText(p.x * T, p.y * T - 18, `+${p.amount}`, '#7dffa8');
+      if (p.kind === 'crit') {
+        this.floatText(p.x * T, p.y * T - 18, `${p.amount}!`, '#ffd34d', true);
+        this.play('crit');
+      } else if (p.kind === 'dmg') {
+        this.floatText(p.x * T, p.y * T - 16, `${p.amount}`, '#ffffff');
+        this.play('hit');
+      } else if (p.kind === 'hurt') {
+        this.floatText(p.x * T, p.y * T - 18, `-${p.amount}`, '#ff6b6b');
+        this.play('hurt');
+      } else {
+        this.floatText(p.x * T, p.y * T - 18, `+${p.amount}`, '#7dffa8');
+        this.play('heal');
+      }
     }
 
     // 몬스터 (싸우는 중에 생긴 졸개·나뉜 슬라임도)
@@ -382,6 +458,7 @@ class BattleScene extends Phaser.Scene {
         v.sprite.setTintFill(0xffffff);
         this.tweens.add({ targets: v.sprite, x: v.sprite.x + kx, y: v.sprite.y + ky - 10, angle: (kx >= 0 ? 1 : -1) * 240, alpha: 0, scale: size * 0.6, duration: 420, ease: 'Cubic.easeOut', onComplete: () => v.sprite.destroy() });
         this.tweens.add({ targets: v.shadow, alpha: 0, duration: 300, onComplete: () => v.shadow.destroy() });
+        this.play(st.boss ? 'boss' : 'kill');
         if (st.boss) {
           this.cameras.main.shake(350, 0.015);
           this.cameras.main.flash(200, 255, 230, 200);
@@ -445,6 +522,7 @@ class BattleScene extends Phaser.Scene {
         this.tweens.add({ targets: bolt, x: e.x2 * T, y: e.y2 * T, duration: 110, onComplete: () => bolt.destroy() });
       } else if (e.kind === 'warn') {
         // 보스 공격 예고: 바닥에 붉은 원이 차오르고, 다 차면 터짐
+        this.play('warn');
         const ms = Math.max(200, (e.until - s.t) * 1000);
         const edge = this.add.circle(e.x * T, e.y * T, e.r * T, 0xff3b30, 0.12).setStrokeStyle(2, 0xff3b30, 0.9).setDepth(-5);
         const fill = this.add.circle(e.x * T, e.y * T, e.r * T, 0xff3b30, 0.35).setScale(0.05).setDepth(-4);
@@ -452,6 +530,7 @@ class BattleScene extends Phaser.Scene {
       } else if (e.kind === 'cone' && e.angle !== undefined && e.spread !== undefined) {
         // 부채꼴: 예고(붉은 테두리가 차오름) 또는 불길(주황, 짧게)
         const warn = e.color === '#ff3b30';
+        if (warn) this.play('warn');
         const ms = Math.max(150, (e.until - s.t) * 1000) / sh.speed;
         const g = this.add.graphics().setDepth(warn ? -4 : 7000);
         const a0 = e.angle - e.spread / 2;
@@ -484,6 +563,7 @@ class BattleScene extends Phaser.Scene {
       const won = s.status === 'won';
       this.showBanner(won ? (sh.stage.towerFloor ? `${sh.stage.towerFloor}층 돌파!` : 'STAGE CLEAR!') : 'DEFEATED…', won ? '#ffd166' : '#ff6b6b');
       if (won) this.cameras.main.flash(250, 255, 240, 200);
+      this.play(won ? 'win' : 'lose');
       // 서버에는 실제로 흐른 시간을 보냄 (2배속이면 게임 시간이 실제보다 빨라서 '너무 빠른 클리어'로 거부되므로)
       // 서버는 3초 미만을 거부: 2배속으로 3초 안에 끝나도 3초로
       const ms = Math.max(3000, Math.round(sh.realMs));
@@ -527,7 +607,10 @@ class BattleScene extends Phaser.Scene {
       v.sprite.setFrame(v.dirs.indexOf(dir) * v.cols);
     }
     const hpr = Math.max(0, h.hp / h.maxHp);
-    if (h.lastSkillAt > v.lastSkillAt) this.shared.event({ kind: 'skill', hp: hpr, hero: id });
+    if (h.lastSkillAt > v.lastSkillAt) {
+      this.shared.event({ kind: 'skill', hp: hpr, hero: id });
+      this.play('skill');
+    }
     if (isLeader && h.hp !== v.lastHp && this.time.now - this.lastHitEvent > 450) {
       // 앱 쪽 알림은 너무 자주 보내지 않게
       this.lastHitEvent = this.time.now;
@@ -565,6 +648,7 @@ class UIScene extends Phaser.Scene {
   private starTime!: Phaser.GameObjects.Text;
   private autoBtn!: Pill;
   private speedBtn!: Pill;
+  private soundBtn!: Pill;
   private allyBtns: AllyBtn[] = [];
 
   constructor() {
@@ -641,6 +725,7 @@ class UIScene extends Phaser.Scene {
     const rowY = this.skillBtn.y - this.skillBtn.radius - ph / 2 - 12;
     this.speedBtn = pill(W - pw / 2 - 10, rowY);
     this.autoBtn = pill(this.speedBtn.x - pw - 8, rowY);
+    this.soundBtn = { ...pill(W - 12 - ph / 2, 66), w: ph };
     this.drawToggles();
     const inPill = (pt: Phaser.Input.Pointer, b: { x: number; y: number; w: number; h: number }) =>
       Math.abs(pt.x / DPR - b.x) <= b.w / 2 + 4 && Math.abs(pt.y / DPR - b.y) <= b.h / 2 + 6;
@@ -654,12 +739,17 @@ class UIScene extends Phaser.Scene {
         this.tweens.add({ targets: [ally.bg, ally.face], scale: '*=0.9', yoyo: true, duration: 80 });
       } else if (inPill(pt, this.autoBtn)) {
         this.shared.auto = !this.shared.auto;
-        savePrefs({ auto: this.shared.auto, speed: this.shared.speed });
+        savePrefs({ auto: this.shared.auto, speed: this.shared.speed, sound: this.shared.sound });
         this.drawToggles();
       } else if (inPill(pt, this.speedBtn)) {
         this.shared.speed = this.shared.speed === 2 ? 1 : 2;
-        savePrefs({ auto: this.shared.auto, speed: this.shared.speed });
+        savePrefs({ auto: this.shared.auto, speed: this.shared.speed, sound: this.shared.sound });
         this.drawToggles();
+      } else if (inPill(pt, this.soundBtn)) {
+        this.shared.sound = !this.shared.sound;
+        savePrefs({ auto: this.shared.auto, speed: this.shared.speed, sound: this.shared.sound });
+        this.drawToggles();
+        if (this.shared.sound) sfx('kill');
       } else if (inCircle(pt, this.skillBtn)) {
         held.set(pt.id, 'skill');
         this.shared.input.skill = true;
@@ -730,6 +820,7 @@ class UIScene extends Phaser.Scene {
     };
     draw(this.autoBtn, this.shared.auto, 'AUTO');
     draw(this.speedBtn, this.shared.speed === 2, `×${this.shared.speed}`);
+    draw(this.soundBtn, false, this.shared.sound ? '♪' : '–');
   }
 
   /** 지도가 화면보다 넓어서, 화면 밖의 가장 가까운 적 쪽 가장자리에 화살표를 그림 */
