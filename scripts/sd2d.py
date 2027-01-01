@@ -30,6 +30,10 @@ INK = np.array([40, 26, 46], float)
 NO_OUTLINE = {'halo', 'fxw', 'fxa', 'eyew', 'ink', 'mouth', 'blush', 'eye', 'brow'}
 
 HELM_STEEL = '#9aa4b4'
+# 비율 스타일: 'jp' = 일본 게임 전투 도트처럼 머리 크게·팔다리 굵게·어깨/허리/엉덩이 실루엣·손발 크게·외곽선 진하게·16색
+STYLE = os.environ.get('SD_STYLE', 'jp')
+K = dict(limb=1.38, hand=1.35, foot=1.3, head=1.22, chest=1.18, waist=1.08, hip=1.2, ink=0.7, leg=0.74) if STYLE == 'jp' else \
+    dict(limb=1.0, hand=1.0, foot=1.0, head=1.0, chest=1.0, waist=1.0, hip=1.0, ink=0.45)
 EXTRA = {'c04': dict(steel=HELM_STEEL), 'c07': dict(fur='#efe9e0')}
 
 # 부위 번호 (안쪽 선·얼굴 찍기 판정용)
@@ -188,7 +192,7 @@ class Canvas:
             if lightside[y, x]:
                 c = rp[1] * 0.75 + INK * 0.25
             else:
-                c = rp[0] * 0.55 + INK * 0.45
+                c = rp[0] * (1 - K['ink']) + INK * K['ink']
             cols[y, x] = c
         # 림라이트: 그늘 쪽(오른쪽) 외곽선 바로 안쪽 한 줄
         rim = op & ~edge & ~noo & np.roll(edge & rt & ~lf, 1, 1) & (tone <= 2) & (self.part != HEAD)
@@ -238,6 +242,11 @@ class Cam:
         self.Rw = rot_y(math.radians(theta))
 
     def __call__(self, p):
+        if K.get('leg', 1.0) != 1.0:
+            # 다리(골반 아래)를 줄여 3등신 쪽으로: 발은 바닥에 그대로
+            y = p[1]
+            y = 35 - (35 - y) * K['leg'] if y < 35 else y
+            p = np.array([p[0], y - 35 * (1 - K['leg']), p[2]])
         q = self.Rw @ p
         return np.array([CX + q @ RIGHT, CY - q @ UPC, -(q @ FWD)])
 
@@ -307,6 +316,12 @@ def draw(hid, d, anim, f):
     P = pose(anim, f)
     cv.lag = P.get('lag', 0.0)
     sk = skeleton(P)
+    off = (K['chest'] - 1) * 8.2
+    if off:
+        for key, side in (('armL', 1), ('armR', -1)):
+            a = sk[key]
+            dv = sk['Rt'] @ v3(side * off, 0, 0)
+            sk[key] = (a[0] + dv, a[1] + dv, a[2] + dv, a[3])
     theta = THETA[d]
     cam = Cam(theta)
     yaw = math.radians(theta + P['twist'])
@@ -317,12 +332,12 @@ def draw(hid, d, anim, f):
 
     # --- 다리 ---
     for side, (hip, knee, ankle, toe) in ((1, sk['legL']), (-1, sk['legR'])):
-        H, K, A, T = cam(hip), cam(knee), cam(ankle), cam(toe)
-        cv.capsule(H, K, 3.4, 2.8, H[2], K[2], 'pants', LEG)
-        cv.capsule(K, A, 2.7, 2.2, K[2], A[2], 'pants', LEG)
-        B = K + (A - K) * 0.42
-        cv.capsule(B, A, 2.9, 2.5, B[2] + 0.3, A[2] + 0.3, 'boots', LEG)
-        cv.capsule(A, T, 2.5, 2.0, A[2] + 0.4, T[2] + 0.4, 'boots', LEG, shiny=True)
+        H, K_, A, T = cam(hip), cam(knee), cam(ankle), cam(toe)
+        cv.capsule(H, K_, 3.4 * K['limb'], 2.8 * K['limb'], H[2], K_[2], 'pants', LEG)
+        cv.capsule(K_, A, 2.7 * K['limb'], 2.2 * K['limb'], K_[2], A[2], 'pants', LEG)
+        B = K_ + (A - K_) * 0.42
+        cv.capsule(B, A, 2.9 * K['foot'], 2.5 * K['foot'], B[2] + 0.3, A[2] + 0.3, 'boots', LEG)
+        cv.capsule(A, T + (T - A) * (K['foot'] - 1), 2.5 * K['foot'], 2.0 * K['foot'], A[2] + 0.4, T[2] + 0.4, 'boots', LEG, shiny=True)
         # 부츠 윗단 접힘
         cv.capsule(B + (A - B) * 0.02, B + (A - B) * 0.12, 3.2, 3.2, B[2] + 1.2, B[2] + 1.2, 'boots', LEG)
 
@@ -332,7 +347,9 @@ def draw(hid, d, anim, f):
 
     # --- 몸통 ---
     pel = sk['pelvis']
-    S = lambda y, W, D, z=0.0: section(cam, pel + Rt @ v3(0, y, z), W, D, yaw)
+    def S(y, W, D, z=0.0):
+        m = K['chest'] if y >= 12 else (K['waist'] if y >= 5 else K['hip'])
+        return section(cam, pel + Rt @ v3(0, y, z), W * m, D * (0.5 + 0.5 * m), yaw)
     br = P['breathe'] * 0.3
     if wear == 'tunic':
         secs = [S(19.8, 8.0 + br, 4.6), S(15, 7.4 + br, 4.8), S(8, 5.6, 4.0), S(3, 6.2, 4.4), S(-3, 7.4, 5.2), S(-7.5, 8.4, 6.0)]
@@ -358,11 +375,11 @@ def draw(hid, d, anim, f):
     for side, (sh, el, hn, fw) in ((-1, sk['armR']), (1, sk['armL'])):
         Sh, El, Hn = cam(sh), cam(el), cam(hn)
         Wr = cam(hn - fw * 1.6)
-        cv.capsule(Sh, El, 2.7, 2.3, Sh[2], El[2], 'outfit', ARM)
-        cv.capsule(El, Wr, 2.3, 2.0, El[2], Wr[2], 'outfit', ARM)
+        cv.capsule(Sh, El, 2.7 * K['limb'], 2.3 * K['limb'], Sh[2], El[2], 'outfit', ARM)
+        cv.capsule(El, Wr, 2.3 * K['limb'], 2.0 * K['limb'], El[2], Wr[2], 'outfit', ARM)
         cu = cam(hn - fw * 2.6)
-        cv.capsule(cu, Wr, 2.3, 2.3, cu[2] + 0.4, Wr[2] + 0.4, 'accent' if wear != 'armor' else 'trim', ARM)
-        cv.ellipse(Hn, 2.2, 2.2, Hn[2], 2.0, 'skin', ARM)
+        cv.capsule(cu, Wr, 2.3 * K['limb'], 2.3 * K['limb'], cu[2] + 0.4, Wr[2] + 0.4, 'accent' if wear != 'armor' else 'trim', ARM)
+        cv.ellipse(Hn, 2.2 * K['hand'], 2.2 * K['hand'], Hn[2], 2.0, 'skin', ARM)
         if wear == 'armor':
             cv.ellipse(Sh + np.array([0, -0.6, 0]), 4.0, 3.2, Sh[2] + 1.0, 2.5, 'fur' if 'fur' in pal else 'metal', ARM,
                        shiny='fur' not in pal)
@@ -578,9 +595,9 @@ def face_window(hx, hy, rx, yaw):
 def draw_head(cv, h, hid, sk, cam, yaw, P):
     hp = cam(sk['head'])
     hx, hy, hz = hp
-    hy -= 2.5   # 목이 보이게 머리를 살짝 위로
+    hy -= 2.5 + (K['head'] - 1) * 9   # 목이 보이게 머리를 살짝 위로 (큰 머리는 더)
     s_, c_ = math.sin(yaw), math.cos(yaw)
-    rx, ry = 10.2, 10.4
+    rx, ry = 10.2 * K['head'], 10.4 * K['head']
     st = h['style']
     hat = h.get('hat')
     # 뒷머리 (몸·머리 뒤 또는 앞)
