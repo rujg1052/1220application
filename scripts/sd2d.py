@@ -305,6 +305,7 @@ def draw(hid, d, anim, f):
     pal = palette(h, hid)
     cv = Canvas(pal)
     P = pose(anim, f)
+    cv.lag = P.get('lag', 0.0)
     sk = skeleton(P)
     theta = THETA[d]
     cam = Cam(theta)
@@ -341,6 +342,9 @@ def draw(hid, d, anim, f):
         secs = [S(19.8, 7.8 + br, 4.6), S(15, 7.2 + br, 4.8), S(8, 5.4, 4.0), S(3, 6.6, 4.8), S(-7, 9.6, 7.0), S(-15, 11.2, 8.2)]
     else:  # armor
         secs = [S(19.8, 8.4 + br, 5.0), S(15, 7.8 + br, 5.2), S(8, 6.0, 4.4), S(2, 6.6, 4.6), S(-5, 7.6, 5.4)]
+    if wear in ('robe', 'dress', 'tunic') and cv.lag:
+        x, y, hw, zc, zr = secs[-1]
+        secs[-1] = (x + cv.lag * 0.6, y + (0.5 if cv.lag > 0 else 0), hw, zc, zr)
     rows, at = loft(cv, secs, 'outfit', BODY)
     torso_details(cv, h, hid, secs, rows, at, yaw, sk, cam, P)
 
@@ -512,6 +516,11 @@ def draw_cape(cv, cam, sk, yaw, h):
     zc = secs[0][0][2]
     z = zc + (8 if back_vis > 0.15 else -8)
     bottom = rows[-1]
+    lag = getattr(cv, 'lag', 0.0)
+    bottom = (bottom[0] + lag * 0.8, bottom[1] + lag * 0.6, bottom[2] + lag * 0.6, bottom[3])
+    rows[-1] = bottom
+    left[-1] = (bottom[1], bottom[0])
+    right[0] = (bottom[2], bottom[0])
     pts = left[:-1]
     # 아래 밑단 물결
     n = 8
@@ -637,6 +646,8 @@ def draw_hair_cap(cv, h, hx, hy, hz, rx, ry, yaw):
     bl = bang_line(hx, hy, rx, yaw, st)
     short = st in ('spiky', 'short')
     side_len = {'bob': hy + 8.5, 'pony': hy + 5.5, 'side': hy + 6.5, 'long': hy + 9, 'short': hy + 2.5, 'spiky': hy + 3}[st]
+    if short:
+        side_len += 5.5 * max(0.0, -c_)   # 뒤통수는 목덜미까지 덮음
     # 정수리(가닥이 퍼지는 점): 뒤쪽 위
     crx, cry = hx - s_ * 4.0, hy - 8.5 - (0 if c_ > 0 else 1.5)
 
@@ -737,7 +748,7 @@ def draw_back_hair(cv, h, hx, hy, hz, rx, yaw, z):
     s_, c_ = math.sin(yaw), math.cos(yaw)
     bx = hx - s_ * 1.6
     if st in ('bob', 'long', 'side', 'pony'):
-        bottom = {'bob': hy + 10, 'long': hy + 36, 'side': hy + 8, 'pony': hy + 6}[st]
+        bottom = {'bob': hy + 10, 'long': hy + 36, 'side': hy + 8, 'pony': hy + 6}[st] + cv.lag * (1.4 if st == 'long' else 0.8)
         W0 = rx + 1.8
         W1 = rx + (-1.0 if st == 'long' else 2.2)
 
@@ -776,7 +787,7 @@ def draw_back_hair(cv, h, hx, hy, hz, rx, yaw, z):
         ax = hx - s_ * rx * 0.95
         ay = hy - 5
         sway = -s_ * 2.5
-        pts = [(ax, ay), (ax + sway * 0.6, ay + 8), (ax + sway, ay + 17)]
+        pts = [(ax, ay), (ax + sway * 0.6 + cv.lag * 0.4, ay + 8), (ax + sway + cv.lag, ay + 17 + cv.lag * 0.6)]
         zz = hz + (-8 if c_ > -0.3 else 10)
         z1, z2 = zz - 8 * SLOPE, zz - 17 * SLOPE
         cv.capsule(pts[0], pts[1], 3.4, 3.0, zz, z1, 'hair', HAIR)
@@ -792,7 +803,7 @@ def draw_back_hair(cv, h, hx, hy, hz, rx, yaw, z):
         vis = math.cos(a)
         zz = hz + 7 * vis
         out = math.copysign(1, math.sin(a)) if abs(math.sin(a)) > 0.2 else 0
-        pts = [(ax, ay), (ax + out * 3.5, ay + 8), (ax + out * 3, ay + 18)]
+        pts = [(ax, ay), (ax + out * 3.5, ay + 8), (ax + out * 3 + cv.lag * 0.8, ay + 18 + cv.lag * 0.6)]
         z1, z2 = zz - 8 * SLOPE, zz - 18 * SLOPE
         cv.capsule(pts[0], pts[1], 3.6, 3.2, zz, z1, 'hair', HAIR)
         cv.capsule(pts[1], pts[2], 3.2, 0.8, z1, z2, 'hair', HAIR)
@@ -1244,7 +1255,16 @@ def expression(anim, f, P):
         P['eyes'] = 'hurt' if f == 0 else 'shut'
         P['mouth'] = 'hurt'
     elif anim == 'idle':
-        P['mouth'] = 'smile' if f in (1, 2) else 'calm'
+        # 숨쉬기: 골반·다리는 그대로, 가슴·어깨·머리가 오르내림(1~2px)
+        # 머리카락 끝·망토·옷자락은 한 박자 늦게 따라옴(lag, px). 3번 칸은 숨 내쉬며 눈 깜빡임
+        #  (게임에서는 0,1,2,1,0 …을 여러 번 돌고 가끔만 3번 칸을 넣어 깜빡임이 드물게 나옴)
+        P['breathe'] = [0.0, 1.3, 2.2, 1.3][f]
+        P['bob'] = 0.0
+        P['lag'] = [0.8, -0.8, -0.7, 0.7][f]
+        P['ap'] = (4 - P['breathe'] * 0.8, 6 - P['breathe'] * 0.8)
+        P['aa'] = (10 + P['breathe'] * 0.6, 12 + P['breathe'] * 0.6)
+        P['eyes'] = 'blink' if f == 3 else 'open'
+        P['mouth'] = 'calm'
     return P
 
 

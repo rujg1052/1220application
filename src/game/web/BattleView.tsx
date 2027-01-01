@@ -238,12 +238,24 @@ class BattleScene extends Phaser.Scene {
         for (const a of sd ? SD_ANIMS : [SD_ANIMS[0]]) {
           const ak = `${a.key}-${id}-${d}`;
           this.anims.remove(ak);
-          this.anims.create({
-            key: ak,
-            frames: this.anims.generateFrameNumbers(key, { start: row * cols + a.start, end: row * cols + a.start + a.n - 1 }),
-            frameRate: a.rate,
-            repeat: a.loop ? -1 : 0,
-          });
+          const base = row * cols + a.start;
+          if (sd && a.key === 'idle') {
+            // 숨쉬기: 0 내쉼 · 1 들이쉬는 중 · 2 가득 · 3 내쉬며 깜빡. 세 번 숨 쉬는 동안 한 번만 깜빡이고
+            // 칸마다 머무는 시간을 조금씩 달리해 기계적으로 반복되는 느낌을 줄임 (한 바퀴 약 6.6초)
+            const seq: [number, number][] = [
+              [0, 520], [1, 300], [2, 460], [1, 280], [0, 640],
+              [1, 320], [2, 540], [1, 300], [0, 480],
+              [1, 280], [2, 420], [3, 150], [1, 260], [0, 700],
+            ];
+            this.anims.create({ key: ak, frames: seq.map(([f, duration]) => ({ key, frame: base + f, duration })), frameRate: 10, repeat: -1 });
+          } else {
+            this.anims.create({
+              key: ak,
+              frames: this.anims.generateFrameNumbers(key, { start: base, end: base + a.n - 1 }),
+              frameRate: a.rate,
+              repeat: a.loop ? -1 : 0,
+            });
+          }
         }
       });
       const shadow = this.add.ellipse(h.x * T, h.y * T + 12, 20, 7, 0x000000, 0.3);
@@ -599,7 +611,12 @@ class BattleScene extends Phaser.Scene {
       else if (h.lastAttackAt > v.lastAttackAt) start('attack', 220, 1);
       if (!v.action || v.action.until <= now) {
         v.action = null;
-        v.sprite.play(`${moving ? 'walk' : 'idle'}-${id}-${dir}`, true);
+        const ak = `${moving ? 'walk' : 'idle'}-${id}-${dir}`;
+        if (!moving && v.sprite.anims.currentAnim?.key !== ak) {
+          // 동료끼리 숨이 맞지 않게 대기 시작 칸을 캐릭터마다 다르게
+          const n = v.sprite.anims.animationManager.get(ak)?.frames.length ?? 1;
+          v.sprite.play({ key: ak, startFrame: (id.charCodeAt(id.length - 1) * 5) % n }, true);
+        } else v.sprite.play(ak, true);
       }
     } else if (moving) v.sprite.play(`walk-${id}-${dir}`, true);
     else {
