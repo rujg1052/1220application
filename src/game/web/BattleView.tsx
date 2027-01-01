@@ -17,7 +17,7 @@ const T = 32; // 타일 크기(게임 안 단위). 캐릭터 그림 한 칸은 �
 // 휴대폰 화면의 실제 픽셀 밀도로 그려야 고해상도 캐릭터 그림이 뭉개지지 않음 (최대 3배)
 const DPR = Math.min(3, Math.max(1, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1)));
 const HERO_SIZE = 46; // 예전 걷기 그림(가로 4칸)의 크기
-const HERO_SIZE_SD = 56; // SD 그림(가로 18칸)은 머리가 커서 조금 더 크게
+const HERO_SIZE_SD = 74; // SD 그림(가로 18칸): 칸 96 안에 키 약 78px(4등신)으로 그려져 있어 조금 크게
 // SD 그림 칸 배치 (art/heroes/<id>.png 가로 18칸): 걷기·대기·공격·스킬·맞음
 const SD_ANIMS = [
   { key: 'walk', start: 0, n: 4, rate: 9, loop: true },
@@ -249,7 +249,7 @@ class BattleScene extends Phaser.Scene {
       const shadow = this.add.ellipse(h.x * T, h.y * T + 12, 20, 7, 0x000000, 0.3);
       const sprite = this.add
         .sprite(h.x * T, h.y * T, key, dirs.indexOf('up') * cols)
-        .setOrigin(0.5, sd ? 0.68 : 0.6)
+        .setOrigin(0.5, sd ? 0.76 : 0.6)
         .setScale((frame === T ? T : sd ? HERO_SIZE_SD : HERO_SIZE) / frame);
       this.heroes.push({ sprite, shadow, sd, frame, cols, dirs, action: null, lastAttackAt: -1, lastSkillAt: -1, lastHitUntil: 0, lastHp: h.hp, bx: h.x, by: h.y, down: false });
     });
@@ -708,7 +708,9 @@ class UIScene extends Phaser.Scene {
       const frameW = src.getSourceImage().height / 8;
       const sd = src.getSourceImage().width / src.getSourceImage().height > 2;
       // 정면 대기 첫 칸의 윗부분(얼굴)이 보이게 크게
-      const face = this.add.image(x, y + ar * 0.35, key, sd ? 4 : 0).setScale((ar * 2.6) / frameW);
+      const face = this.add.image(x, y, key, sd ? 4 : 0).setOrigin(0.5, sd ? 0.25 : 0.45).setScale((ar * (sd ? 4.2 : 2.6)) / frameW);
+      // SD 그림은 머리 부분만 (칸 96 기준 x 26~70, y 6~42)
+      if (sd) face.setCrop((26 / 96) * frameW, (6 / 96) * frameW, (44 / 96) * frameW, (36 / 96) * frameW);
       const cd = this.add.graphics();
       const hp = this.add.graphics();
       this.allyBtns.push({ bg, face, cd, hp, x, y, r: ar, idx });
