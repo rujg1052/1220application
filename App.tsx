@@ -10,6 +10,7 @@ import CollectionScreen from './src/screens/CollectionScreen';
 import AdventureScreen from './src/screens/AdventureScreen';
 import BattleScreen from './src/screens/BattleScreen';
 import PartyScreen from './src/screens/PartyScreen';
+import CoverScreen from './src/screens/CoverScreen';
 import TowerScreen from './src/screens/TowerScreen';
 import CharacterDetailScreen from './src/screens/CharacterDetailScreen';
 import MissionsScreen from './src/screens/MissionsScreen';
@@ -24,6 +25,8 @@ export type RootStackParamList = {
   Adventure: undefined;
   Battle: { stageId: number; hard?: boolean; floor?: number };
   Tower: undefined;
+  /** 엄폐 사격전 시안 */
+  Cover: undefined;
   Party: undefined;
   CharacterDetail: { id: string };
   Missions: undefined;
@@ -57,6 +60,7 @@ export default function App() {
             <Stack.Screen name="Missions" component={MissionsScreen} />
             <Stack.Screen name="Mail" component={MailScreen} />
             <Stack.Screen name="Battle" component={BattleScreen} options={{ gestureEnabled: false }} />
+            <Stack.Screen name="Cover" component={CoverScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Party" component={PartyScreen} />
             <Stack.Screen name="Tower" component={TowerScreen} />
           </Stack.Navigator>

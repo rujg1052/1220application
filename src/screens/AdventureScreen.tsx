@@ -1,7 +1,8 @@
 // 모험: 지도 장면 위에 스테이지 마디가 길로 이어져 있음. 마디를 누르면 아래에 출격 정보가 떠오름.
 import { Frame } from '../frames';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import * as Updates from 'expo-updates';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
@@ -30,6 +31,9 @@ const SPOTS = [
   { x: 0.644, y: 0.4 },
   { x: 0.467, y: 0.32 },
 ];
+
+// 엄폐 사격전 시안은 개발용 앱과 웹에서만 보임 (본 앱에는 안 나옴)
+const SHOW_COVER = Platform.OS === 'web' || Updates.channel === 'dev';
 
 export default function AdventureScreen({ navigation }: Props) {
   const { state, owned, selectedId, party, apply } = useGame();
@@ -182,6 +186,7 @@ export default function AdventureScreen({ navigation }: Props) {
       <View style={[styles.storyBtn, { top: insets.top + 96 }]}>
         <EdgeIcon testID="adventure-story" icon="info" label="이야기" size={30} onPress={() => setArchive(true)} />
         <EdgeIcon testID="adventure-tower" icon="star" label="별등의 탑" size={30} onPress={() => navigation.navigate('Tower')} style={{ marginTop: 8 }} />
+        {SHOW_COVER && <EdgeIcon testID="adventure-cover" icon="sword" label="사격전 시안" size={30} onPress={() => navigation.navigate('Cover')} style={{ marginTop: 8 }} />}
       </View>
 
       {/* 장 이름 + 넘기기 */}

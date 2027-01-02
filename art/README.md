@@ -94,3 +94,7 @@
 ## 전투 맵 (art/map)
 맵·UI·배경 그림은 `scripts/comfy-map`(PC ComfyUI)으로 만들어요. 순서는 그 폴더의 README.
 예전 그림 `tiles.png`, `deco64.png`, `deco128.png`와 `scripts/make-battle-deco.py`는 이제 게임에서 쓰지 않아요.
+
+## 엄폐 사격전 시안 (`art/cover/`)
+
+모험 화면의 '사격전 시안'에서 쓰는 그림이에요. 같은 이름의 webp로 덮어쓰고 `npm run art`. 만드는 법은 `scripts/comfy-cover/README.md`.

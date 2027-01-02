@@ -40,6 +40,16 @@ console.log(
   `artData.ts: heroes ${Object.keys(data.heroes).length}, monsters ${Object.keys(data.monsters).length}, ${Math.round(body.length / 1024)} KB`
 );
 
+// ---------- 엄폐 사격전 그림 (src/game/web/coverArt.ts) ----------
+// art/cover/*.webp (scripts/comfy-cover). 그 화면을 열 때만 읽도록 artData.ts와 나눔
+const coverDir = join(art, 'cover');
+const cover = Object.fromEntries(
+  readdirSync(coverDir).filter((f) => f.endsWith('.webp')).sort().map((f) => [basename(f, '.webp'), 'data:image/webp;base64,' + readFileSync(join(coverDir, f)).toString('base64')])
+);
+const coverBody = '// 자동 생성 파일: 직접 고치지 말고 art/cover 폴더를 바꾼 뒤 `npm run art`\n' + `export const COVER_ART = ${JSON.stringify(cover, null, 1)} as const;\n`;
+writeFileSync(join(root, 'src/game/web/coverArt.ts'), coverBody);
+console.log(`coverArt.ts: ${Object.keys(cover).length}, ${Math.round(coverBody.length / 1024)} KB`);
+
 // ---------- 화면용 그림 목록 (src/game/artIndex.ts) ----------
 // 앱 화면(React Native)은 그림을 require로 불러야 해서, 폴더에 있는 파일 목록을 코드로 적어 둡니다.
 // 그림 크기도 같이 적어서, 서 있는 캐릭터를 비율 그대로 세울 수 있게 합니다.

@@ -153,6 +153,17 @@ await flow('party', '?mock&tower=4', async ({ page, see, tap, shot }) => {
   await shot('clear');
 });
 
+// 엄폐 사격전 시안: 모험 화면에서 들어가 전투 화면이 뜨고, 나가면 모험으로 돌아오는지
+await flow('cover', '?mock', async ({ page, see, tap, shot }) => {
+  await page.evaluate(() => localStorage.setItem('cover:prefs:v1', JSON.stringify({ auto: true, sound: false })));
+  await tap('lobby-adventure');
+  await tap('adventure-cover');
+  await page.waitForFunction(() => window.__cover?.shared.state?.shotsFired > 3, null, { timeout: 40000 });
+  await shot('battle');
+  await tap('cover-exit');
+  await see('adventure-cover');
+});
+
 await flow('gacha', '?mock', async ({ page, tap, see, shot }) => {
   await tap('lobby-gacha');
   await see('gacha-10');
