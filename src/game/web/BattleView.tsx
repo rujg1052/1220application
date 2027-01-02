@@ -177,6 +177,8 @@ type HeroView = {
   scale: number;
 };
 
+type Theme = 'forest' | 'autumn' | 'ruin' | 'sky';
+
 type MonsterView = { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; bar: Phaser.GameObjects.Graphics; dead: boolean; lastHit?: number; punchAt?: number };
 
 // 동작 칸별 머무는 시간(ms): 공격은 예비동작을 길게·휘두름은 짧게·타격에서 멈칫·회복
@@ -212,6 +214,8 @@ class BattleScene extends Phaser.Scene {
 
   preload() {
     this.load.spritesheet('tiles', ART.tiles, { frameWidth: T, frameHeight: T });
+    this.load.spritesheet('deco64', ART.deco64, { frameWidth: 64, frameHeight: 64 });
+    this.load.spritesheet('deco128', ART.deco128, { frameWidth: 128, frameHeight: 160 });
     for (const h of this.shared.heroes) this.load.image(`src-${h.id}`, (ART.heroes as Record<string, string>)[h.id]);
     for (const k of ['s', 'b', 'k'] as const) {
       this.load.spritesheet(`mon-${k}`, (ART.monsters as Record<string, string>)[k], { frameWidth: T, frameHeight: T });
@@ -318,19 +322,71 @@ class BattleScene extends Phaser.Scene {
     const cols = stage.map[0].length;
     const at = (x: number, y: number) => (y < 0 || y >= rows || x < 0 || x >= cols ? '#' : stage.map[y][x]);
     const M = 8; // 지도 밖 여백(벽)
+    // 테마: 1장 봄 숲 · 2장 가을 숲 · 3장 물에 잠긴 폐허(횃불) · 4장 하늘
+    this.makeSoftTextures();
+    const theme: Theme = stage.floor === 'cloud' ? 'sky' : stage.floor === 'stone' ? 'ruin' : stage.chapter === 2 ? 'autumn' : 'forest';
+    this.theme = theme;
+    const woods = theme === 'forest' || theme === 'autumn';
+    const au = theme === 'autumn';
+    const hash = (x: number, y: number, k = 0) => Math.abs(Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453) % 1;
+    const deco = (f: number, x: number, y: number, depth: number, ox = 0.5, oy = 0.5) =>
+      this.add.image(x, y, 'deco64', f).setScale(0.5).setOrigin(ox, oy).setDepth(depth);
+    const shadow = (x: number, y: number, w: number, h: number, depth: number) => this.add.ellipse(x, y, w, h, 0x000000, 0.22).setDepth(depth);
+    // 부드러운 큰 얼룩 노이즈 (칸 4개 단위): 풀 색 얼룩·키 큰 풀숲 자리
+    const smooth = (x: number, y: number, k: number, s = 4) => {
+      const gx = Math.floor(x / s), gy = Math.floor(y / s);
+      const fx = x / s - gx, fy = y / s - gy;
+      const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+      const a = hash(gx, gy, k) * (1 - u) + hash(gx + 1, gy, k) * u;
+      const b = hash(gx, gy + 1, k) * (1 - u) + hash(gx + 1, gy + 1, k) * u;
+      return a * (1 - v) + b * v;
+    };
+    const ground = (x: number, y: number, px: number, py: number) => {
+      const g = deco((au ? 4 : 0) + Math.floor(hash(x, y, 1) * 4), px, py, -20);
+      g.setFlipX(hash(x, y, 2) < 0.5).setFlipY(hash(x, y, 3) < 0.5);
+      // 풀 색 얼룩: 3칸마다 흐린 동그라미(가장자리가 부드러운)를 진하게·밝게 깔아 평평한 느낌을 없앰
+      if (x % 3 === 0 && y % 3 === 0) {
+        const p = hash(x, y, 21);
+        if (p < 0.55) {
+          this.add.image(px + (hash(x, y, 22) - 0.5) * T * 2, py + (hash(x, y, 23) - 0.5) * T * 2, 'softdot')
+            .setDisplaySize(T * (3 + p * 6), T * (2 + p * 4)).setDepth(-19)
+            .setTint(p < 0.33 ? (au ? 0x3a2a10 : 0x143a18) : 0xfff2b0).setAlpha(p < 0.33 ? 0.28 : 0.16);
+        }
+      }
+    };
+    const floorCh = (c: string) => c !== '#' && c !== 'T' && c !== 'R' && c !== '~' && c !== '^';
     for (let y = -M; y < rows + M; y++) {
       for (let x = -M; x < cols + M; x++) {
         const ch = at(x, y);
         const px = x * T + T / 2;
         const py = y * T + T / 2;
+        const n = hash(x, y);
+        const edge = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].some(floorCh);
         if (ch === '#') {
-          // 아래가 길이면 벽 앞면, 아니면 윗면
+          if (woods) {
+            // 숲: 벽 자리는 풀밭 위에 나무가 빽빽하게, 길 쪽 가장자리는 덤불 울타리
+            ground(x, y, px, py);
+            const near2 = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, 1], [-1, 1], [1, -1]].some(([dx, dy]) => floorCh(at(x + dx, y + dy)));
+            if (edge) {
+              if (at(x, y + 1) !== '#' || n < 0.75) deco(au ? 17 : 16, px + (n - 0.5) * 6, py + T * 0.45, py + T * 0.45, 0.5, 0.85).setScale(0.62);
+            } else if ((x + y * 3) % 2 === 0 && n < (near2 ? 0.75 : 0.9)) {
+              const pineT = !au && hash(x, y, 5) < 0.28;
+              const tx = px + (hash(x, y, 6) - 0.5) * 14;
+              const ty = py + T * 0.5 + (hash(x, y, 7) - 0.5) * 8;
+              shadow(tx, ty - 2, 44, 14, -15);
+              this.add.image(tx, ty, 'deco128', pineT ? 2 : au ? 1 : 0).setOrigin(0.5, 0.94).setScale(0.5 + hash(x, y, 8) * 0.18).setDepth(ty);
+            } else if (n < 0.25) deco([10, 32, 19, 20][Math.floor(hash(x, y, 9) * 4)] + (au && hash(x, y, 9) < 0.25 ? 1 : 0), px, py + T * 0.4, py + T * 0.4, 0.5, 0.85);
+            continue;
+          }
           this.add.image(px, py, 'tiles', at(x, y + 1) === '#' ? 4 : 5).setDepth(-10);
+          if (theme === 'ruin') {
+            // 폐허: 벽 앞면에 횃불·이끼, 안쪽에 부서진 기둥
+            if ((at(x, y + 1) !== '#' || at(x, y - 1) !== '#') && (x + 100) % 4 === 0 && n < 0.7) this.addTorch(px, py + (at(x, y + 1) !== '#' ? 2 : -T * 0.2));
+            else if (at(x, y + 1) !== '#' && n < 0.35) deco(27, px, py, -9).setAlpha(0.85);
+            else if (!edge && n < 0.06) this.add.image(px, py + T, 'deco128', 3).setOrigin(0.5, 0.95).setScale(0.45).setDepth(py + T);
+          } else if (theme === 'sky' && edge && n < 0.14) deco(31, px, py + T * 0.4, py + T * 0.4, 0.5, 0.85);
           continue;
         }
-        // 바닥: = 흙길, * 꽃, P는 옆이 흙길이면 흙길, 나머지는 풀(가끔 무늬)
-        const n = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-        const nearPath = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('=');
         if (ch === '~') {
           // 물: 위가 물이 아니면 물가(물결 줄)
           this.add.image(px, py, 'tiles', at(x, y - 1) === '~' ? 9 : 10).setDepth(-20);
@@ -344,19 +400,172 @@ class BattleScene extends Phaser.Scene {
         if (stage.floor === 'cloud') {
           // 4장: 구름 바닥, 길(=)은 금빛 별길
           this.add.image(px, py, 'tiles', ch === '=' ? 17 : ch === 'R' ? 13 : 14).setDepth(-20);
+          if (ch === 'R' && at(x - 1, y) !== 'R' && at(x, y - 1) !== 'R') deco(31, px + T / 2, py + T * 1.4, py + T * 1.4, 0.5, 1).setScale(0.9);
           continue;
         }
         if (stage.floor === 'stone') {
-          // 3장: 젖은 돌바닥 (가끔 이끼 낀 돌), 길(=)은 붉은 융단
+          // 3장: 젖은 돌바닥 (가끔 이끼 낀 돌), 길(=)은 붉은 융단, 물웅덩이·금
           this.add.image(px, py, 'tiles', ch === '=' ? 11 : ch === 'R' ? 13 : n < 0.2 ? 12 : 8).setDepth(-20);
+          if (ch !== '=' && ch !== 'R') {
+            if (n > 0.94) deco(28, px, py, -19);
+            else if (n > 0.88) deco(29, px, py, -19).setFlipX(n > 0.91);
+            else if (n > 0.82) deco(27, px, py, -19).setAlpha(0.8);
+            else if (n > 0.79) deco(14, px, py, -18);
+          }
+          if (ch === 'R' && at(x - 1, y) !== 'R' && at(x, y - 1) !== 'R') deco(30, px + T / 2, py + T * 1.4, py + T * 1.4, 0.5, 1).setScale(0.9);
           continue;
         }
-        const floor = ch === '=' || (ch === 'P' && nearPath) ? 3 : ch === '*' ? 2 : n < 0.25 ? 1 : 0;
-        this.add.image(px, py, 'tiles', floor).setDepth(-20);
-        if (ch === 'T') this.add.image(px, py - 6, 'tiles', 6).setDepth(py + 10);
-        if (ch === 'R') this.add.image(px, py, 'tiles', 7).setDepth(py);
+        // 숲 바닥: 흙길(=, 시작점 옆), 꽃(*), 나머지 풀 + 풀포기·꽃·자갈·낙엽
+        const nearPath = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('=');
+        if (ch === '=' || (ch === 'P' && nearPath)) {
+          deco(8 + Math.floor(hash(x, y, 1) * 2), px, py, -20).setFlipX(n < 0.5);
+          continue;
+        }
+        ground(x, y, px, py);
+        if (ch === '*') deco(au ? 13 : 12 + Math.floor(hash(x, y, 4) * 2), px, py, -18);
+        else if (ch === 'T') {
+          // 나무(2×2칸): 왼쪽 위 칸에서 한 그루
+          if (at(x - 1, y) !== 'T' && at(x, y - 1) !== 'T') {
+            const tx = px + T / 2;
+            const ty = py + T * 1.5;
+            shadow(tx, ty - 2, 50, 16, -15);
+            this.add.image(tx, ty, 'deco128', au ? 1 : hash(x, y, 5) < 0.3 ? 2 : 0).setOrigin(0.5, 0.94).setScale(0.6).setDepth(ty);
+          }
+        } else if (ch === 'R') {
+          if (at(x - 1, y) !== 'R' && at(x, y - 1) !== 'R') {
+            shadow(px + T / 2, py + T * 1.3, 48, 14, -15);
+            deco(18, px + T / 2, py + T * 1.45, py + T * 1.45, 0.5, 0.85).setScale(1.05);
+          }
+        } else if (smooth(x, y, 23, 3) > 0.7 && ch !== 'P') {
+          // 키 큰 풀숲 (밟고 지나갈 수 있는 장식)
+          deco(32, px + (n - 0.5) * 8, py + T * 0.35, -17, 0.5, 0.9).setTint(au ? 0xe8d8a0 : 0xffffff);
+        } else if (nearPath && n < 0.35) deco(au ? 11 : 10, px + (n - 0.5) * 10, py, -17, 0.5, 0.6);
+        else if (n < 0.12) deco(au ? 11 : 10, px, py, -17, 0.5, 0.6);
+        else if (n < 0.18) deco(au ? 13 : 12 + Math.floor(hash(x, y, 4) * 2), px, py, -18);
+        else if (n < 0.2) deco(14, px, py, -18);
+        else if (au && n < 0.3) deco(15, px, py, -18);
       }
     }
+    // 지도 밖 가장자리(화면 끝)에 소품 몇 개: 숲이면 울타리·표지판·상자·통·등불
+    if (woods) {
+      const props = [21, 22, 23, 24, 33, 20];
+      let k = 0;
+      for (let y = 1; y < rows - 1; y += 3) {
+        for (const x of [0, cols - 1]) {
+          if (hash(x, y, 11) < 0.35 && at(x + (x === 0 ? 1 : -1), y) !== '#') {
+            const f = props[k++ % props.length];
+            deco(f, x * T + T / 2, y * T + T, y * T + T, 0.5, 0.85).setScale(0.55);
+          }
+        }
+      }
+    }
+    this.addAmbient(theme, cols * T, rows * T);
+  }
+
+  private theme: Theme = 'forest';
+  private ambient: { o: Phaser.GameObjects.Shape | Phaser.GameObjects.Image; vx: number; vy: number; ph: number; base: number }[] = [];
+  private glows: { o: Phaser.GameObjects.Image; ph: number; a: number; r: number }[] = [];
+  private torchImgs: Phaser.GameObjects.Image[] = [];
+
+  /** 가장자리가 부드러운 흰 동그라미(얼룩·빛)와 비네트 그림을 한 번만 만듦 */
+  private makeSoftTextures() {
+    const radial = (key: string, inner: number, outer: number, invert: boolean) => {
+      if (this.textures.exists(key)) return;
+      const tex = this.textures.createCanvas(key, 128, 128);
+      const ctx = tex?.getContext();
+      if (!tex || !ctx) return;
+      const gr = ctx.createRadialGradient(64, 64, inner, 64, 64, outer);
+      gr.addColorStop(0, invert ? 'rgba(0,0,0,0)' : 'rgba(255,255,255,1)');
+      gr.addColorStop(1, invert ? 'rgba(0,0,0,1)' : 'rgba(255,255,255,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, 128, 128);
+      tex.refresh();
+    };
+    radial('softdot', 0, 64, false);
+    radial('vignette', 30, 91, true);
+  }
+
+  /** 횃불: 두 칸 그림을 번갈아 + 주변이 따뜻하게 일렁이는 빛 */
+  private addTorch(x: number, y: number) {
+    const img = this.add.image(x, y, 'deco64', 25).setScale(0.7).setOrigin(0.5, 0.8).setDepth(y + 1);
+    this.torchImgs.push(img);
+    const g = this.add.image(x, y - 10, 'softdot').setDisplaySize(120, 110).setTint(0xff9a3a).setAlpha(0.35).setDepth(9420).setBlendMode(Phaser.BlendModes.ADD);
+    this.glows.push({ o: g, ph: Math.random() * 6, a: 0.35, r: 120 });
+  }
+
+  /** 환경 효과: 숲은 날리는 꽃잎·잎과 햇살, 가을은 낙엽·노을빛, 폐허는 어둡게+먼지, 하늘은 반짝이는 별 */
+  private addAmbient(theme: Theme, w: number, h: number) {
+    const cam = this.cameras.main;
+    const vw = this.scale.width / cam.zoom;
+    const vh = this.scale.height / cam.zoom;
+    const overlay = (color: number, a: number, mode?: Phaser.BlendModes) => {
+      const r = this.add.rectangle(0, 0, vw * 3, vh * 3, color, a).setOrigin(0.5).setScrollFactor(0).setDepth(9400);
+      r.setPosition(vw / 2, vh / 2);
+      if (mode !== undefined) r.setBlendMode(mode);
+      return r;
+    };
+    const count = theme === 'ruin' ? 26 : theme === 'sky' ? 30 : 22;
+    const colors =
+      theme === 'forest' ? [0xffffff, 0xffd6e8, 0xc8f08a] : theme === 'autumn' ? [0xe8742a, 0xf0b040, 0xc43e1e] : theme === 'ruin' ? [0xcfc6b0] : [0xfff6c0, 0xffffff, 0xbfe4ff];
+    for (let i = 0; i < count; i++) {
+      const c = colors[i % colors.length];
+      const o =
+        theme === 'forest' || theme === 'autumn'
+          ? this.add.rectangle(0, 0, theme === 'autumn' ? 3 : 2, 2, c, 0.9)
+          : this.add.circle(0, 0, theme === 'sky' ? 1.2 : 0.8, c, theme === 'ruin' ? 0.5 : 0.9);
+      o.setDepth(9300).setPosition(Math.random() * w, Math.random() * h);
+      const fall = theme === 'forest' || theme === 'autumn';
+      this.ambient.push({ o, vx: fall ? 10 + Math.random() * 14 : (Math.random() - 0.5) * 4, vy: fall ? 8 + Math.random() * 10 : -2 - Math.random() * 3, ph: Math.random() * 6, base: o.alpha });
+    }
+    if (theme === 'forest') {
+      // 비스듬한 햇살 두 줄기
+      for (const [x, wdt] of [[vw * 0.25, 46], [vw * 0.7, 30]]) {
+        this.add.rectangle(x, vh * 0.4, wdt, vh * 1.8, 0xfff6c8, 0.07).setAngle(-24).setScrollFactor(0).setDepth(9350).setBlendMode(Phaser.BlendModes.ADD);
+      }
+    } else if (theme === 'autumn') overlay(0xff8a30, 0.05);
+    else if (theme === 'ruin') overlay(0x0c1430, 0.3);
+    if (theme === 'forest' || theme === 'autumn') {
+      // 구름 그림자: 크고 흐린 그림자가 천천히 지나감
+      for (let i = 0; i < 3; i++) {
+        const c = this.add.ellipse(Math.random() * w, Math.random() * h, 260 + i * 60, 150 + i * 30, 0x0a1a10, 0.1).setDepth(-14);
+        this.ambient.push({ o: c, vx: 6 + i * 2, vy: 2, ph: 0, base: 0.1 });
+      }
+    }
+    // 가장자리 어둡게(비네트): 가운데 전투는 밝게, 화면 끝은 분위기 있게
+    if (this.textures.exists('vignette')) {
+      this.add.image(vw / 2, vh / 2, 'vignette').setDisplaySize(vw * 1.15, vh * 1.1).setScrollFactor(0).setDepth(9450)
+        .setAlpha(theme === 'ruin' ? 0.75 : theme === 'sky' ? 0.25 : 0.45).setTint(theme === 'ruin' ? 0x050818 : theme === 'autumn' ? 0x2a1206 : 0x061408);
+    }
+    else if (theme === 'sky') overlay(0xfff0d0, 0.05);
+  }
+
+  private updateAmbient(now: number, dt: number) {
+    if (!this.ambient.length && !this.glows.length) return;
+    const cam = this.cameras.main;
+    const v = cam.worldView;
+    for (const a of this.ambient) {
+      const o = a.o;
+      o.x += (a.vx + Math.sin(now / 700 + a.ph) * 8) * dt;
+      o.y += a.vy * dt;
+      if (o instanceof Phaser.GameObjects.Ellipse) {
+        // 구름 그림자: 지도 전체를 천천히 가로질러 감
+        if (o.x > v.right + 200) o.x = v.left - 200;
+        continue;
+      }
+      if (this.theme === 'forest' || this.theme === 'autumn') o.setAngle((now / 6 + a.ph * 60) % 360);
+      else o.setAlpha(a.base * (0.5 + 0.5 * Math.sin(now / 500 + a.ph)));
+      // 화면 밖으로 나가면 반대쪽에서 다시
+      if (o.x > v.right + 10) o.x = v.left - 5;
+      if (o.x < v.left - 10) o.x = v.right + 5;
+      if (o.y > v.bottom + 10) o.y = v.top - 5;
+      if (o.y < v.top - 10) o.y = v.bottom + 5;
+    }
+    for (const g of this.glows) {
+      const k = 0.85 + 0.15 * Math.sin(now / 90 + g.ph) + 0.05 * Math.sin(now / 37 + g.ph * 2);
+      g.o.setAlpha(g.a * k).setDisplaySize(g.r * (0.95 + 0.05 * k), g.r * 0.9 * (0.95 + 0.05 * k));
+    }
+    const f = Math.floor(now / 160) % 2;
+    for (const t of this.torchImgs) t.setFrame(25 + ((f + Math.floor(t.x)) % 2));
   }
 
   /** 화면 가운데 큰 글씨: 조작 화면(UIScene)이 그림 (카메라 확대와 무관하게) */
@@ -437,6 +646,7 @@ class BattleScene extends Phaser.Scene {
 
     // 주인공들
     const now = this.time.now;
+    this.updateAmbient(now, dt);
     const animSpeed = sh.speed;
     s.party.forEach((h, i) => this.drawHero(h, this.heroes[i], now, animSpeed, i === s.leader));
     const lead = s.party[s.leader];

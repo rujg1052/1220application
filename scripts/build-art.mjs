@@ -25,6 +25,9 @@ const data = {
   heroes: folder('heroes'),
   monsters: folder('monsters'),
   tiles: dataUri(join(art, 'tiles.png')),
+  // 맵 꾸미기 (scripts/make-battle-deco.py): 64×64 칸 바닥·소품, 128×160 칸 큰 나무·기둥
+  deco64: dataUri(join(art, 'deco64.png')),
+  deco128: dataUri(join(art, 'deco128.png')),
 };
 
 const body =
