@@ -170,9 +170,17 @@ type HeroView = {
   bx: number;
   by: number;
   down: boolean;
+  /** 타격감: 맞은 순간·내민 순간(ms), 마지막으로 움직인 때, 기본 크기 */
+  hitAt: number;
+  lungeAt: number;
+  lastMoveAt: number;
+  scale: number;
 };
 
-type MonsterView = { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; bar: Phaser.GameObjects.Graphics; dead: boolean };
+type MonsterView = { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; bar: Phaser.GameObjects.Graphics; dead: boolean; lastHit?: number; punchAt?: number };
+
+// 동작 칸별 머무는 시간(ms): 공격은 예비동작을 길게·휘두름은 짧게·타격에서 멈칫·회복
+const SD_TIMING: Record<string, number[]> = { attack: [70, 35, 85, 60], skill: [120, 110, 150, 90], hit: [110, 140] };
 
 // ---------------- 전투 장면 ----------------
 class BattleScene extends Phaser.Scene {
@@ -248,6 +256,8 @@ class BattleScene extends Phaser.Scene {
               [1, 280], [2, 420], [3, 150], [1, 260], [0, 700],
             ];
             this.anims.create({ key: ak, frames: seq.map(([f, duration]) => ({ key, frame: base + f, duration })), frameRate: 10, repeat: -1 });
+          } else if (sd && SD_TIMING[a.key]) {
+            this.anims.create({ key: ak, frames: SD_TIMING[a.key].map((duration, f) => ({ key, frame: base + f, duration })), frameRate: 10, repeat: 0 });
           } else {
             this.anims.create({
               key: ak,
@@ -263,7 +273,8 @@ class BattleScene extends Phaser.Scene {
         .sprite(h.x * T, h.y * T, key, dirs.indexOf('up') * cols)
         .setOrigin(0.5, sd ? 0.76 : 0.6)
         .setScale((frame === T ? T : sd ? HERO_SIZE_SD : HERO_SIZE) / frame);
-      this.heroes.push({ sprite, shadow, sd, frame, cols, dirs, action: null, lastAttackAt: -1, lastSkillAt: -1, lastHitUntil: 0, lastHp: h.hp, bx: h.x, by: h.y, down: false });
+      this.heroes.push({ sprite, shadow, sd, frame, cols, dirs, action: null, lastAttackAt: -1, lastSkillAt: -1, lastHitUntil: 0, lastHp: h.hp, bx: h.x, by: h.y, down: false,
+        hitAt: -1e9, lungeAt: -1e9, lastMoveAt: -1e9, scale: sprite.scaleX });
     });
     for (const k of ['s', 'b', 'k']) {
       if (!this.anims.exists(`mon-${k}`)) {
@@ -486,6 +497,16 @@ class BattleScene extends Phaser.Scene {
         v.sprite.anims.pause();
       } else {
         if (v.sprite.anims.isPaused) v.sprite.anims.resume();
+        // 맞는 순간: 흰 번쩍 + 가로로 찌그러졌다 복원
+        if (m.hitUntil > (v.lastHit ?? 0)) {
+          v.lastHit = m.hitUntil;
+          v.punchAt = now;
+        }
+        const tp = (now - (v.punchAt ?? -1e9)) / 150;
+        if (tp >= 0 && tp < 1 && !m.minion) {
+          const k = (1 - tp) * (1 - tp);
+          v.sprite.setScale(size * (1 + 0.22 * k), size * (1 - 0.16 * k));
+        } else if (tp >= 1 && tp < 1.5 && !m.minion) v.sprite.setScale(size);
         if (m.hitUntil > s.t) v.sprite.setTintFill(0xffffff);
         else if (m.mode === 'wind') v.sprite.setTint(Math.floor(now / 80) % 2 ? 0xff5030 : st.tint ?? 0xffffff);
         else if (m.enraged) v.sprite.setTint(Math.floor(now / 200) % 2 ? 0xff5a5a : st.tint ?? 0xffffff);
@@ -597,7 +618,9 @@ class BattleScene extends Phaser.Scene {
       }
       return;
     }
-    const moving = Math.hypot(h.x - v.bx, h.y - v.by) > 0.0005 && s.status === 'playing';
+    // 멈췄다 움직였다 하는 사이(짧은 순간)에 걷기·대기가 번갈아 끊기지 않게 잠깐 걷기를 유지
+    if (Math.hypot(h.x - v.bx, h.y - v.by) > 0.0005 && s.status === 'playing') v.lastMoveAt = now;
+    const moving = now - v.lastMoveAt < 90;
     const dir = faceDir(h.faceX, h.faceY, v.dirs.length === 8);
     v.sprite.anims.timeScale = animSpeed;
     if (v.sd) {
@@ -606,9 +629,12 @@ class BattleScene extends Phaser.Scene {
         v.action = { until: now + ms / animSpeed, prio };
         v.sprite.play(`${key}-${id}-${dir}`, false);
       };
-      if (h.lastSkillAt > v.lastSkillAt) start('skill', 440, 3);
+      if (h.lastSkillAt > v.lastSkillAt) start('skill', 470, 3);
       else if (h.hitUntil > v.lastHitUntil && h.hitUntil > s.t) start('hit', 250, 2);
-      else if (h.lastAttackAt > v.lastAttackAt) start('attack', 220, 1);
+      else if (h.lastAttackAt > v.lastAttackAt) {
+        start('attack', 250, 1);
+        v.lungeAt = now;
+      }
       if (!v.action || v.action.until <= now) {
         v.action = null;
         const ak = `${moving ? 'walk' : 'idle'}-${id}-${dir}`;
@@ -638,10 +664,39 @@ class BattleScene extends Phaser.Scene {
     v.lastHp = h.hp;
     v.lastSkillAt = h.lastSkillAt;
     v.lastAttackAt = h.lastAttackAt;
+    if (h.hitUntil > v.lastHitUntil && h.hitUntil > s.t) {
+      v.hitAt = now;
+      this.burst(h.x * T, h.y * T - 14, 0xffffff, 6);
+    }
     v.lastHitUntil = h.hitUntil;
-    v.sprite.setPosition(h.x * T, h.y * T).setDepth(h.y * T);
-    v.shadow.setPosition(h.x * T, h.y * T + 12).setDepth(h.y * T - 1);
+    // 타격감: 맞으면 흰 번쩍(60ms) → 붉게, 바라보는 반대쪽으로 살짝 밀렸다 돌아옴, 납작해졌다 복원
+    //         공격하면 바라보는 쪽으로 한 발 내밀었다 돌아옴
+    const fl = Math.hypot(h.faceX, h.faceY) || 1;
+    const fx = h.faceX / fl;
+    const fy = h.faceY / fl;
+    const th = (now - v.hitAt) / 180;
+    const tl = (now - v.lungeAt) / 240;
+    let ox = 0;
+    let oy = 0;
+    let sx = 1;
+    let sy = 1;
+    if (th >= 0 && th < 1) {
+      const k = (1 - th) * (1 - th);
+      ox -= fx * 5 * k;
+      oy -= fy * 3 * k;
+      sx = 1 + 0.1 * k;
+      sy = 1 - 0.1 * k;
+    }
+    if (tl >= 0 && tl < 1) {
+      // 예비동작(살짝 뒤로) → 내밀기 → 복귀
+      const k = tl < 0.3 ? -0.4 * (tl / 0.3) : tl < 0.55 ? -0.4 + 1.4 * ((tl - 0.3) / 0.25) : 1 - (tl - 0.55) / 0.45;
+      ox += fx * 3 * k;
+      oy += fy * 2 * k;
+    }
+    v.sprite.setPosition(h.x * T + ox, h.y * T + oy).setDepth(h.y * T).setScale(v.scale * sx, v.scale * sy);
+    v.shadow.setPosition(h.x * T + ox * 0.6, h.y * T + 12).setDepth(h.y * T - 1);
     if (h.shieldUntil > s.t) v.sprite.setTint(0xfff3a0);
+    else if (th >= 0 && th < 0.33) v.sprite.setTintFill(0xffffff);
     else if (h.hitUntil > s.t) v.sprite.setTint(0xff8080);
     else v.sprite.clearTint();
   }

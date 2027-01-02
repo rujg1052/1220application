@@ -94,66 +94,91 @@ export const BattleCast = forwardRef<BattleCastHandle, { heroId: string; bottom:
   const box = Math.min(118, width * 0.3);
 
   // 초상: 일러스트의 얼굴~가슴 부분만 네모 틀 안에
+  // 표정 그림을 모두 미리 깔아 두고 지금 표정만 보이게 (바꿀 때마다 새로 불러오느라 잠깐 비는 일 없게)
   const { img } = standingImage(heroId, mood);
+  const moods: Mood[] = ['neutral', 'smile', 'happy', 'angry', 'sad', 'damaged'];
   const face = bust && img ? (
-    <Image
-      source={img.src}
-      style={{ position: 'absolute', width: box * 1.7, height: (box * 1.7 * img.h) / img.w, left: -box * 0.35, top: -box * 0.06 }}
-      resizeMode="contain"
-    />
+    <>
+      {moods.map((m) => {
+        const im = standingImage(heroId, m).img;
+        if (!im) return null;
+        const on = im.src === img.src;
+        return (
+          <Image
+            key={m}
+            source={im.src}
+            style={{ position: 'absolute', width: box * 1.7, height: (box * 1.7 * im.h) / im.w, left: -box * 0.35, top: -box * 0.06, opacity: on ? 1 : 0 }}
+            resizeMode="contain"
+          />
+        );
+      })}
+    </>
   ) : (
     <Portrait id={heroId} size={box} />
   );
 
+  // 컷인: 전투 가운데를 가리지 않게 화면 양옆 기둥에만 (오른쪽=일러스트, 왼쪽=스킬 이름·외침)
   const cutImg = standingImage(heroId, SKILL_MOOD[heroId] ?? 'angry').img;
-  const cutH = height * 0.5;
-  const cutW = cutImg ? Math.min(width * 0.75, (cutH * cutImg.w) / cutImg.h) : 0;
+  const sideW = Math.min(150, width * 0.27);
+  const sideTop = height * 0.16;
+  const sideH = Math.min(height * 0.42, sideW * 2.2);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {/* 스킬 컷인 */}
+      {/* 스킬 컷인: 오른쪽 기둥 (얼굴~상반신) */}
       {cut > 0 && (
         <Animated.View
           style={[
-            styles.cutBand,
+            styles.sidePanel,
             {
-              top: height * 0.22,
-              height: cutH * 0.62,
+              right: 0,
+              top: sideTop,
+              width: sideW,
+              height: sideH,
               borderColor: color,
-              opacity: slide.interpolate({ inputRange: [0, 0.3, 1, 1.7, 2], outputRange: [0, 1, 1, 1, 0] }),
-              transform: [{ scaleY: slide.interpolate({ inputRange: [0, 1, 2], outputRange: [0.2, 1, 0.6] }) }],
-            },
-          ]}
-        />
-      )}
-      {cut > 0 && cutImg && bust && (
-        <Animated.Image
-          source={cutImg.src}
-          resizeMode="contain"
-          style={{
-            position: 'absolute',
-            top: height * 0.22 + cutH * 0.62 - cutH,
-            height: cutH,
-            width: cutW,
-            right: width * 0.02,
-            opacity: slide.interpolate({ inputRange: [0, 0.5, 1, 1.6, 2], outputRange: [0, 1, 1, 1, 0] }),
-            transform: [{ translateX: slide.interpolate({ inputRange: [0, 1, 2], outputRange: [width * 0.6, 0, -width * 0.25] }) }],
-          }}
-        />
-      )}
-      {cut > 0 && (
-        <Animated.View
-          style={[
-            styles.cutText,
-            {
-              top: height * 0.22 + cutH * 0.62 - 64,
-              opacity: slide.interpolate({ inputRange: [0, 0.6, 1, 1.6, 2], outputRange: [0, 0, 1, 1, 0] }),
-              transform: [{ translateX: slide.interpolate({ inputRange: [0, 1, 2], outputRange: [-width * 0.4, 0, width * 0.1] }) }],
+              borderLeftWidth: 3,
+              opacity: slide.interpolate({ inputRange: [0, 0.4, 1, 1.6, 2], outputRange: [0, 1, 1, 1, 0] }),
+              transform: [{ translateX: slide.interpolate({ inputRange: [0, 1, 2], outputRange: [sideW, 0, sideW * 0.6] }) }],
             },
           ]}
         >
-          <Text style={[styles.skillName, { color }]}>{hero.skillName}</Text>
-          <Text style={styles.shout}>{SHOUT[heroId] ?? '간다!'}</Text>
+          {cutImg && bust ? (
+            <Image
+              source={cutImg.src}
+              resizeMode="contain"
+              style={{ position: 'absolute', width: sideW * 2.0, height: (sideW * 2.0 * cutImg.h) / cutImg.w, left: -sideW * 0.5, top: -sideW * 0.05 }}
+            />
+          ) : (
+            <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+              <Portrait id={heroId} size={sideW * 0.9} />
+            </View>
+          )}
+          <View style={[styles.sideShine, { backgroundColor: color }]} />
+        </Animated.View>
+      )}
+      {/* 스킬 컷인: 왼쪽 기둥 (스킬 이름·외침) */}
+      {cut > 0 && (
+        <Animated.View
+          style={[
+            styles.sidePanel,
+            styles.sideText,
+            {
+              left: 0,
+              top: sideTop + sideH * 0.35,
+              width: sideW,
+              borderColor: color,
+              borderRightWidth: 3,
+              opacity: slide.interpolate({ inputRange: [0, 0.4, 1, 1.6, 2], outputRange: [0, 1, 1, 1, 0] }),
+              transform: [{ translateX: slide.interpolate({ inputRange: [0, 1, 2], outputRange: [-sideW, 0, -sideW * 0.6] }) }],
+            },
+          ]}
+        >
+          <Text style={[styles.skillName, { color }]} numberOfLines={2} adjustsFontSizeToFit>
+            {hero.skillName}
+          </Text>
+          <Text style={styles.shout} numberOfLines={3}>
+            {SHOUT[heroId] ?? '간다!'}
+          </Text>
         </Animated.View>
       )}
 
@@ -189,15 +214,9 @@ const styles = StyleSheet.create({
   },
   frameBg: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#2a2148' },
   hurt: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#ff3b3b', opacity: 0.18 },
-  cutBand: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    backgroundColor: '#0d0a1ccc',
-    borderTopWidth: 2,
-    borderBottomWidth: 2,
-  },
-  cutText: { position: 'absolute', left: 18 },
-  skillName: { fontSize: 30, fontWeight: '900', textShadowColor: '#000', textShadowRadius: 6 },
-  shout: { color: '#fff', fontSize: 15, fontWeight: '800', marginTop: 2, textShadowColor: '#000', textShadowRadius: 4 },
+  sidePanel: { position: 'absolute', overflow: 'hidden', backgroundColor: '#0d0a1cd9' },
+  sideShine: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, opacity: 0.9 },
+  sideText: { paddingVertical: 10, paddingHorizontal: 10 },
+  skillName: { fontSize: 18, fontWeight: '900', textShadowColor: '#000', textShadowRadius: 6 },
+  shout: { color: '#fff', fontSize: 13, fontWeight: '800', marginTop: 2, textShadowColor: '#000', textShadowRadius: 4 },
 });
