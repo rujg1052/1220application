@@ -22,8 +22,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { BACKGROUNDS, EXPRESSIONS, PORTRAITS, STANDING, UI_ICONS } from './game/artIndex';
 import type { Mood } from './game/bond';
+import { Frame, frameFor } from './frames';
 import { useGame, useStamina } from './game/GameContext';
-import { brass, C, Dot, onColor } from './ui';
+import { C, Dot, onColor } from './ui';
 
 export type BgName =
   | 'lobby'
@@ -330,15 +331,14 @@ export function SceneButton({
       style={({ pressed }) => [
         styles.btn,
         small && styles.btnSmall,
-        { backgroundColor: disabled ? '#3a3850' : color, opacity: pressed ? 0.8 : 1 },
-        !disabled && color === C.primary && brass,
+        { opacity: pressed ? 0.85 : 1 },
         pressed && { transform: [{ translateY: 2 }] },
         style,
       ]}
     >
-      <View style={styles.btnShine} pointerEvents="none" />
-      <Text style={[styles.btnText, small && { fontSize: 13 }, { color: onColor(color) }, disabled && { color: '#8d8aa3' }]}>{label}</Text>
-      {sub ? <Text style={[styles.btnSub, { color: onColor(color) + 'cc' }, disabled && { color: '#8d8aa3' }]}>{sub}</Text> : null}
+      <Frame name={frameFor(color, disabled)} />
+      <Text style={[styles.btnText, small && { fontSize: 13 }, { color: onColor(color) }, disabled && { color: '#35313f' }]}>{label}</Text>
+      {sub ? <Text style={[styles.btnSub, { color: onColor(color) + 'cc' }, disabled && { color: '#35313f' }]}>{sub}</Text> : null}
     </Pressable>
   );
 }
@@ -346,8 +346,9 @@ export function SceneButton({
 /** 작은 알약 모양 선택 버튼 (탭·정렬) */
 export function Chip({ label, on, onPress, dot }: { label: string; on: boolean; onPress: () => void; dot?: boolean }) {
   return (
-    <Pressable onPress={onPress} hitSlop={4} style={[styles.chip, on && styles.chipOn]}>
-      <Text style={[styles.chipText, on && { color: C.ink, textShadowRadius: 0 }]}>{label}</Text>
+    <Pressable onPress={onPress} hitSlop={4} style={styles.chip}>
+      <Frame name={on ? 'gold' : 'violet'} corner={9} />
+      <Text style={[styles.chipText, on && { color: C.ink, textShadowColor: 'transparent' }]}>{label}</Text>
       <Dot show={!!dot} />
     </Pressable>
   );
@@ -381,29 +382,18 @@ const styles = StyleSheet.create({
   coinText: { color: C.text, fontSize: 13, fontWeight: '900', ...shadow },
   coinSub: { color: '#bfe9cf', fontSize: 10, fontWeight: '800', ...shadow },
   btn: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#0f0b26',
-    borderRadius: 6,
-    borderBottomWidth: 4,
-    overflow: 'hidden',
   },
-  btnSmall: { paddingVertical: 8, paddingHorizontal: 12 },
-  btnShine: { position: 'absolute', left: 0, right: 0, top: 0, height: 3, backgroundColor: '#ffffff55' },
+  btnSmall: { paddingVertical: 10, paddingHorizontal: 12 },
   btnText: { color: C.ink, fontSize: 16, fontWeight: '900' },
   btnSub: { color: C.ink, fontSize: 11, fontWeight: '800', marginTop: 1 },
   chip: {
     paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 12,
-    backgroundColor: '#00000066',
-    borderWidth: 1,
-    borderColor: '#ffffff40',
+    paddingVertical: 7,
   },
-  chipOn: { backgroundColor: C.primary, borderColor: C.primary },
   chipText: { color: '#fff', fontWeight: '900', fontSize: 12, ...shadow },
 });
 
@@ -424,6 +414,7 @@ export function Paper({
 }) {
   return (
     <View style={[paper.sheet, { transform: [{ rotate: `${tilt}deg` }] }, faded && { opacity: 0.55 }, style]}>
+      <Frame name="paper" />
       <View style={[paper.pin, { backgroundColor: pin }]} />
       {children}
     </View>
@@ -438,18 +429,9 @@ export const paperText = StyleSheet.create({
 
 const paper = StyleSheet.create({
   sheet: {
-    backgroundColor: '#f3e6c4',
-    borderWidth: 2,
-    borderColor: '#0f0b26',
-    borderRadius: 3,
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.4,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 14,
   },
   pin: {
     position: 'absolute',

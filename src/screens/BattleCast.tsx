@@ -2,6 +2,7 @@
 // - 아래 가운데 초상: 체력·맞음·회복·승패에 따라 표정이 바뀜
 // - 스킬 컷인: 스킬을 쓰면 일러스트가 옆에서 미끄러져 들어오며 스킬 이름과 외침
 // 그림은 art/expressions/<캐릭터>/<표정>.png (없으면 지금 그림). 파일만 바꾸면 그대로 바뀜
+import { Frame } from '../frames';
 import React, { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
 import { Animated, Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Mood } from '../game/bond';
@@ -191,14 +192,16 @@ export const BattleCast = forwardRef<BattleCastHandle, { heroId: string; bottom:
             height: box,
             bottom,
             left: (width - box) / 2,
-            borderColor: color,
             transform: [{ translateX: shake.interpolate({ inputRange: [-1, 1], outputRange: [-4, 4] }) }],
           },
         ]}
       >
-        <View style={styles.frameBg} />
-        {face}
-        {mood === 'damaged' && <View style={styles.hurt} />}
+        <View style={styles.photo}>
+          <View style={styles.frameBg} />
+          {face}
+          {mood === 'damaged' && <View style={styles.hurt} />}
+        </View>
+        <Frame name="photo" corner={22} inset={-3} />
       </Animated.View>
     </View>
   );
@@ -207,11 +210,8 @@ export const BattleCast = forwardRef<BattleCastHandle, { heroId: string; bottom:
 const styles = StyleSheet.create({
   frame: {
     position: 'absolute',
-    borderWidth: 2,
-    borderRadius: 10,
-    overflow: 'hidden',
-    backgroundColor: '#1b1530',
   },
+  photo: { position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, overflow: 'hidden' },
   frameBg: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#2a2148' },
   hurt: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#ff3b3b', opacity: 0.18 },
   sidePanel: { position: 'absolute', overflow: 'hidden', backgroundColor: '#0d0a1cd9' },

@@ -42,7 +42,7 @@ export const MONSTER_STATS: Record<MonsterKind, MonsterStat> = {
 };
 
 /** 지나갈 수 없는 칸: # 벽, T 나무, R 바위, ~ 물, ^ 낭떠러지 */
-export const BLOCKING = new Set(['#', 'T', 'R', '~', '^']);
+export const BLOCKING = new Set(['#', 'T', 'R', 't', '~', '^']);
 
 export type Monster = {
   id: number;

@@ -1,4 +1,5 @@
 // 별등의 탑: 스토리 뒤 반복 콘텐츠. 층마다 적이 강해지고 5층마다 보스. 스태미나 없이, 처음 깬 층만 보상.
+import { Frame } from '../frames';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -55,6 +56,7 @@ export default function TowerScreen({ navigation }: Props) {
             이야기를 마친 여행자를 위한 끝없는 탑. 층마다 적이 강해지고 5층마다 수호자가 기다려요. 스태미나는 쓰지 않고, 처음 오른 층에서만 보상을 받아요.
           </Text>
           <View style={styles.card}>
+            <Frame name="panel" />
             <Text style={styles.floor}>{floor}층{floor % 5 === 0 ? ' · 수호자' : ''}</Text>
             <Text style={styles.text}>적 강함 ×{towerMul(floor).toFixed(2)} · 지형 {st.chapter}장</Text>
             {floor > (best ?? 0) ? (
@@ -87,7 +89,8 @@ export default function TowerScreen({ navigation }: Props) {
           <Text style={styles.section}>층 고르기</Text>
           <View style={styles.grid}>
             {floors.map((f) => (
-              <Pressable key={f} onPress={() => setPick(f)} style={[styles.chip, f === floor && styles.chipOn, f % 5 === 0 && { borderColor: '#ff9a7a' }]}>
+              <Pressable key={f} onPress={() => setPick(f)} style={styles.chip}>
+                <Frame name={f === floor ? 'gold' : f % 5 === 0 ? 'red' : 'violet'} corner={10} />
                 <Text style={[styles.chipText, f === floor && { color: '#3a2300' }]}>{f}</Text>
               </Pressable>
             ))}
@@ -101,7 +104,7 @@ export default function TowerScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   help: { color: '#ffffffcc', fontSize: 12, lineHeight: 17, ...shadow },
-  card: { backgroundColor: '#17113add', borderRadius: 12, borderWidth: 2, borderColor: '#ffd34d55', padding: 14, gap: 8, alignItems: 'center' },
+  card: { padding: 22, gap: 8, alignItems: 'center' },
   floor: { color: '#ffe27a', fontSize: 26, fontWeight: '900' },
   text: { color: C.text, fontSize: 13, textAlign: 'center' },
   small: { color: C.sub, fontSize: 11, textAlign: 'center' },
@@ -110,7 +113,6 @@ const styles = StyleSheet.create({
   editText: { color: '#fff', fontSize: 12, fontWeight: '800' },
   section: { color: C.text, fontSize: 14, fontWeight: '900', ...shadow },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { width: 44, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#17113aaa', borderWidth: 2, borderColor: '#ffffff22' },
-  chipOn: { backgroundColor: '#ffc93c', borderColor: '#7a4a00' },
+  chip: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
   chipText: { color: '#fff', fontWeight: '900' },
 });

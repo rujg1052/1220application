@@ -1,4 +1,5 @@
 // 미연시처럼 세로 화면 한 장면: 배경 그림 + 서 있는 캐릭터 + 대사창. 화면을 누르면 다음 줄로.
+import { Frame } from '../frames';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -136,8 +137,10 @@ export default function StoryView({ lines, ssrId, onDone }: Props) {
         </View>
 
         <View style={[styles.box, !char && styles.narration]}>
+          <Frame name="panel" />
           {char && (
-            <View style={[styles.namePlate, { borderColor: nameColor }]}>
+            <View style={styles.namePlate}>
+              <Frame name="violet" />
               <Text style={[styles.name, { color: nameColor }]}>{char.name}</Text>
             </View>
           )}
@@ -163,24 +166,17 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 12,
     minHeight: 150,
-    backgroundColor: '#14162ae0',
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#0f0b26',
-    paddingHorizontal: 18,
-    paddingTop: 22,
+    paddingHorizontal: 24,
+    paddingTop: 30,
     paddingBottom: 26,
   },
-  narration: { backgroundColor: '#00000088', borderColor: 'transparent', justifyContent: 'center', paddingTop: 18 },
+  narration: { justifyContent: 'center', paddingTop: 26 },
   namePlate: {
     position: 'absolute',
-    top: -16,
-    left: 14,
-    backgroundColor: '#14162a',
-    borderWidth: 2,
-    borderRadius: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    top: -18,
+    left: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
   },
   name: { fontWeight: '900', fontSize: 14 },
   text: { color: C.text, fontSize: 16, lineHeight: 25 },

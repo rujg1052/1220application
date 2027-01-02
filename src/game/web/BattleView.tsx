@@ -11,6 +11,7 @@ import { BattleState, createBattle, HIT_STAR_LIMIT, Hero, Input, Monster, MONSTE
 import { autoInput } from '../auto';
 import { towerStage } from '../tower';
 import { ART } from './artData';
+import { DOT, drawBattleMap, loadMapArt, MapViews, Theme, themeOf } from './battleMap';
 import { HARD_MUL, hardParSeconds, parSeconds } from '../economy';
 
 const T = 32; // 타일 크기(게임 안 단위). 캐릭터 그림 한 칸은 몇 px이든 이 크기에 맞춰 줄여 그림
@@ -177,8 +178,6 @@ type HeroView = {
   scale: number;
 };
 
-type Theme = 'forest' | 'autumn' | 'ruin' | 'sky';
-
 type MonsterView = { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; bar: Phaser.GameObjects.Graphics; dead: boolean; lastHit?: number; punchAt?: number };
 
 // 동작 칸별 머무는 시간(ms): 공격은 예비동작을 길게·휘두름은 짧게·타격에서 멈칫·회복
@@ -210,12 +209,15 @@ class BattleScene extends Phaser.Scene {
     this.seenEffects.clear();
     this.seenPops.clear();
     this.ended = false;
+    this.tall = [];
+    this.glows = [];
+    this.ambient = [];
+    this.torchImgs = [];
   }
 
   preload() {
-    this.load.spritesheet('tiles', ART.tiles, { frameWidth: T, frameHeight: T });
-    this.load.spritesheet('deco64', ART.deco64, { frameWidth: 64, frameHeight: 64 });
-    this.load.spritesheet('deco128', ART.deco128, { frameWidth: 128, frameHeight: 160 });
+    loadMapArt(this, themeOf(this.shared.stage));
+    for (const [k, v] of Object.entries(ART.hud)) this.load.image(`hud-${k}`, v);
     for (const h of this.shared.heroes) this.load.image(`src-${h.id}`, (ART.heroes as Record<string, string>)[h.id]);
     for (const k of ['s', 'b', 'k'] as const) {
       this.load.spritesheet(`mon-${k}`, (ART.monsters as Record<string, string>)[k], { frameWidth: T, frameHeight: T });
@@ -318,148 +320,30 @@ class BattleScene extends Phaser.Scene {
   }
 
   private drawMap(stage: StageDef) {
-    const rows = stage.map.length;
-    const cols = stage.map[0].length;
-    const at = (x: number, y: number) => (y < 0 || y >= rows || x < 0 || x >= cols ? '#' : stage.map[y][x]);
-    const M = 8; // 지도 밖 여백(벽)
-    // 테마: 1장 봄 숲 · 2장 가을 숲 · 3장 물에 잠긴 폐허(횃불) · 4장 하늘
+    // 테마: 1장 봄 숲 · 2장 가을 숲 · 3장 물에 잠긴 폐허(횃불) · 4장 하늘. 바닥·나무·소품은 battleMap.ts
     this.makeSoftTextures();
-    const theme: Theme = stage.floor === 'cloud' ? 'sky' : stage.floor === 'stone' ? 'ruin' : stage.chapter === 2 ? 'autumn' : 'forest';
-    this.theme = theme;
-    const woods = theme === 'forest' || theme === 'autumn';
-    const au = theme === 'autumn';
-    const hash = (x: number, y: number, k = 0) => Math.abs(Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453) % 1;
-    const deco = (f: number, x: number, y: number, depth: number, ox = 0.5, oy = 0.5) =>
-      this.add.image(x, y, 'deco64', f).setScale(0.5).setOrigin(ox, oy).setDepth(depth);
-    const shadow = (x: number, y: number, w: number, h: number, depth: number) => this.add.ellipse(x, y, w, h, 0x000000, 0.22).setDepth(depth);
-    // 부드러운 큰 얼룩 노이즈 (칸 4개 단위): 풀 색 얼룩·키 큰 풀숲 자리
-    const smooth = (x: number, y: number, k: number, s = 4) => {
-      const gx = Math.floor(x / s), gy = Math.floor(y / s);
-      const fx = x / s - gx, fy = y / s - gy;
-      const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-      const a = hash(gx, gy, k) * (1 - u) + hash(gx + 1, gy, k) * u;
-      const b = hash(gx, gy + 1, k) * (1 - u) + hash(gx + 1, gy + 1, k) * u;
-      return a * (1 - v) + b * v;
-    };
-    const ground = (x: number, y: number, px: number, py: number) => {
-      const g = deco((au ? 4 : 0) + Math.floor(hash(x, y, 1) * 4), px, py, -20);
-      g.setFlipX(hash(x, y, 2) < 0.5).setFlipY(hash(x, y, 3) < 0.5);
-      // 풀 색 얼룩: 3칸마다 흐린 동그라미(가장자리가 부드러운)를 진하게·밝게 깔아 평평한 느낌을 없앰
-      if (x % 3 === 0 && y % 3 === 0) {
-        const p = hash(x, y, 21);
-        if (p < 0.55) {
-          this.add.image(px + (hash(x, y, 22) - 0.5) * T * 2, py + (hash(x, y, 23) - 0.5) * T * 2, 'softdot')
-            .setDisplaySize(T * (3 + p * 6), T * (2 + p * 4)).setDepth(-19)
-            .setTint(p < 0.33 ? (au ? 0x3a2a10 : 0x143a18) : 0xfff2b0).setAlpha(p < 0.33 ? 0.28 : 0.16);
-        }
-      }
-    };
-    const floorCh = (c: string) => c !== '#' && c !== 'T' && c !== 'R' && c !== '~' && c !== '^';
-    for (let y = -M; y < rows + M; y++) {
-      for (let x = -M; x < cols + M; x++) {
-        const ch = at(x, y);
-        const px = x * T + T / 2;
-        const py = y * T + T / 2;
-        const n = hash(x, y);
-        const edge = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].some(floorCh);
-        if (ch === '#') {
-          if (woods) {
-            // 숲: 벽 자리는 풀밭 위에 나무가 빽빽하게, 길 쪽 가장자리는 덤불 울타리
-            ground(x, y, px, py);
-            const near2 = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, 1], [-1, 1], [1, -1]].some(([dx, dy]) => floorCh(at(x + dx, y + dy)));
-            if (edge) {
-              if (at(x, y + 1) !== '#' || n < 0.75) deco(au ? 17 : 16, px + (n - 0.5) * 6, py + T * 0.45, py + T * 0.45, 0.5, 0.85).setScale(0.62);
-            } else if ((x + y * 3) % 2 === 0 && n < (near2 ? 0.75 : 0.9)) {
-              const pineT = !au && hash(x, y, 5) < 0.28;
-              const tx = px + (hash(x, y, 6) - 0.5) * 14;
-              const ty = py + T * 0.5 + (hash(x, y, 7) - 0.5) * 8;
-              shadow(tx, ty - 2, 44, 14, -15);
-              this.add.image(tx, ty, 'deco128', pineT ? 2 : au ? 1 : 0).setOrigin(0.5, 0.94).setScale(0.5 + hash(x, y, 8) * 0.18).setDepth(ty);
-            } else if (n < 0.25) deco([10, 32, 19, 20][Math.floor(hash(x, y, 9) * 4)] + (au && hash(x, y, 9) < 0.25 ? 1 : 0), px, py + T * 0.4, py + T * 0.4, 0.5, 0.85);
-            continue;
-          }
-          this.add.image(px, py, 'tiles', at(x, y + 1) === '#' ? 4 : 5).setDepth(-10);
-          if (theme === 'ruin') {
-            // 폐허: 벽 앞면에 횃불·이끼, 안쪽에 부서진 기둥
-            if ((at(x, y + 1) !== '#' || at(x, y - 1) !== '#') && (x + 100) % 4 === 0 && n < 0.7) this.addTorch(px, py + (at(x, y + 1) !== '#' ? 2 : -T * 0.2));
-            else if (at(x, y + 1) !== '#' && n < 0.35) deco(27, px, py, -9).setAlpha(0.85);
-            else if (!edge && n < 0.06) this.add.image(px, py + T, 'deco128', 3).setOrigin(0.5, 0.95).setScale(0.45).setDepth(py + T);
-          } else if (theme === 'sky' && edge && n < 0.14) deco(31, px, py + T * 0.4, py + T * 0.4, 0.5, 0.85);
-          continue;
-        }
-        if (ch === '~') {
-          // 물: 위가 물이 아니면 물가(물결 줄)
-          this.add.image(px, py, 'tiles', at(x, y - 1) === '~' ? 9 : 10).setDepth(-20);
-          continue;
-        }
-        if (ch === '^') {
-          // 하늘 낭떠러지: 위가 섬이면 섬 가장자리
-          this.add.image(px, py, 'tiles', at(x, y - 1) === '^' ? 15 : 16).setDepth(-20);
-          continue;
-        }
-        if (stage.floor === 'cloud') {
-          // 4장: 구름 바닥, 길(=)은 금빛 별길
-          this.add.image(px, py, 'tiles', ch === '=' ? 17 : ch === 'R' ? 13 : 14).setDepth(-20);
-          if (ch === 'R' && at(x - 1, y) !== 'R' && at(x, y - 1) !== 'R') deco(31, px + T / 2, py + T * 1.4, py + T * 1.4, 0.5, 1).setScale(0.9);
-          continue;
-        }
-        if (stage.floor === 'stone') {
-          // 3장: 젖은 돌바닥 (가끔 이끼 낀 돌), 길(=)은 붉은 융단, 물웅덩이·금
-          this.add.image(px, py, 'tiles', ch === '=' ? 11 : ch === 'R' ? 13 : n < 0.2 ? 12 : 8).setDepth(-20);
-          if (ch !== '=' && ch !== 'R') {
-            if (n > 0.94) deco(28, px, py, -19);
-            else if (n > 0.88) deco(29, px, py, -19).setFlipX(n > 0.91);
-            else if (n > 0.82) deco(27, px, py, -19).setAlpha(0.8);
-            else if (n > 0.79) deco(14, px, py, -18);
-          }
-          if (ch === 'R' && at(x - 1, y) !== 'R' && at(x, y - 1) !== 'R') deco(30, px + T / 2, py + T * 1.4, py + T * 1.4, 0.5, 1).setScale(0.9);
-          continue;
-        }
-        // 숲 바닥: 흙길(=, 시작점 옆), 꽃(*), 나머지 풀 + 풀포기·꽃·자갈·낙엽
-        const nearPath = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('=');
-        if (ch === '=' || (ch === 'P' && nearPath)) {
-          deco(8 + Math.floor(hash(x, y, 1) * 2), px, py, -20).setFlipX(n < 0.5);
-          continue;
-        }
-        ground(x, y, px, py);
-        if (ch === '*') deco(au ? 13 : 12 + Math.floor(hash(x, y, 4) * 2), px, py, -18);
-        else if (ch === 'T') {
-          // 나무(2×2칸): 왼쪽 위 칸에서 한 그루
-          if (at(x - 1, y) !== 'T' && at(x, y - 1) !== 'T') {
-            const tx = px + T / 2;
-            const ty = py + T * 1.5;
-            shadow(tx, ty - 2, 50, 16, -15);
-            this.add.image(tx, ty, 'deco128', au ? 1 : hash(x, y, 5) < 0.3 ? 2 : 0).setOrigin(0.5, 0.94).setScale(0.6).setDepth(ty);
-          }
-        } else if (ch === 'R') {
-          if (at(x - 1, y) !== 'R' && at(x, y - 1) !== 'R') {
-            shadow(px + T / 2, py + T * 1.3, 48, 14, -15);
-            deco(18, px + T / 2, py + T * 1.45, py + T * 1.45, 0.5, 0.85).setScale(1.05);
-          }
-        } else if (smooth(x, y, 23, 3) > 0.7 && ch !== 'P') {
-          // 키 큰 풀숲 (밟고 지나갈 수 있는 장식)
-          deco(32, px + (n - 0.5) * 8, py + T * 0.35, -17, 0.5, 0.9).setTint(au ? 0xe8d8a0 : 0xffffff);
-        } else if (nearPath && n < 0.35) deco(au ? 11 : 10, px + (n - 0.5) * 10, py, -17, 0.5, 0.6);
-        else if (n < 0.12) deco(au ? 11 : 10, px, py, -17, 0.5, 0.6);
-        else if (n < 0.18) deco(au ? 13 : 12 + Math.floor(hash(x, y, 4) * 2), px, py, -18);
-        else if (n < 0.2) deco(14, px, py, -18);
-        else if (au && n < 0.3) deco(15, px, py, -18);
-      }
+    this.theme = themeOf(stage);
+    const t0 = performance.now();
+    const views = drawBattleMap(this, stage, this.theme);
+    (window as unknown as { __mapMs?: number }).__mapMs = performance.now() - t0; // 성능 확인용
+    this.tall = views.tall;
+    for (const g of views.glows) this.addGlow(g.x, g.y, g.r, g.color, 0.3);
+    for (const [x, y] of views.torches) this.addTorch(x, y);
+    this.addAmbient(this.theme, stage.map[0].length * T, stage.map.length * T);
+  }
+
+  /** 나무 뒤로 들어간 캐릭터·적이 보이게 그 나무만 흐리게 */
+  private tall: MapViews['tall'] = [];
+  private updateTall() {
+    const s = this.s;
+    const v = this.cameras.main.worldView;
+    for (const t of this.tall) {
+      if (t.x1 < v.x - 20 || t.x0 > v.right + 20 || t.y1 < v.y - 20 || t.y0 > v.bottom + 20) continue;
+      const hid = (e: { x: number; y: number }, up: number) => e.x * T > t.x0 && e.x * T < t.x1 && e.y * T + 10 > t.y0 && e.y * T - up < t.y1 && e.y * T < t.img.y;
+      const hide = s.party.some((h) => !h.down && hid(h, 34)) || s.monsters.some((m) => m.hp > 0 && hid(m, 14));
+      const to = hide ? 0.4 : 1;
+      if (Math.abs(t.img.alpha - to) > 0.01) t.img.setAlpha(t.img.alpha + (to - t.img.alpha) * 0.18);
     }
-    // 지도 밖 가장자리(화면 끝)에 소품 몇 개: 숲이면 울타리·표지판·상자·통·등불
-    if (woods) {
-      const props = [21, 22, 23, 24, 33, 20];
-      let k = 0;
-      for (let y = 1; y < rows - 1; y += 3) {
-        for (const x of [0, cols - 1]) {
-          if (hash(x, y, 11) < 0.35 && at(x + (x === 0 ? 1 : -1), y) !== '#') {
-            const f = props[k++ % props.length];
-            deco(f, x * T + T / 2, y * T + T, y * T + T, 0.5, 0.85).setScale(0.55);
-          }
-        }
-      }
-    }
-    this.addAmbient(theme, cols * T, rows * T);
   }
 
   private theme: Theme = 'forest';
@@ -485,12 +369,14 @@ class BattleScene extends Phaser.Scene {
     radial('vignette', 30, 91, true);
   }
 
-  /** 횃불: 두 칸 그림을 번갈아 + 주변이 따뜻하게 일렁이는 빛 */
+  /** 벽에 걸린 횃불 + 주변이 따뜻하게 일렁이는 빛 */
   private addTorch(x: number, y: number) {
-    const img = this.add.image(x, y, 'deco64', 25).setScale(0.7).setOrigin(0.5, 0.8).setDepth(y + 1);
-    this.torchImgs.push(img);
-    const g = this.add.image(x, y - 10, 'softdot').setDisplaySize(120, 110).setTint(0xff9a3a).setAlpha(0.35).setDepth(9420).setBlendMode(Phaser.BlendModes.ADD);
-    this.glows.push({ o: g, ph: Math.random() * 6, a: 0.35, r: 120 });
+    this.torchImgs.push(this.add.image(x, y + 6, 'map-ruin', 'torch').setScale(DOT).setOrigin(0.5, 0.95).setDepth(y - 8));
+    this.addGlow(x, y - 20, 130, 0xff9a3a, 0.38);
+  }
+  private addGlow(x: number, y: number, r: number, color: number, a: number) {
+    const o = this.add.image(x, y, 'softdot').setDisplaySize(r, r * 0.9).setTint(color).setAlpha(a).setDepth(9420).setBlendMode(Phaser.BlendModes.ADD);
+    this.glows.push({ o, ph: (x * 7 + y) % 6, a, r });
   }
 
   /** 환경 효과: 숲은 날리는 꽃잎·잎과 햇살, 가을은 낙엽·노을빛, 폐허는 어둡게+먼지, 하늘은 반짝이는 별 */
@@ -523,18 +409,18 @@ class BattleScene extends Phaser.Scene {
         this.add.rectangle(x, vh * 0.4, wdt, vh * 1.8, 0xfff6c8, 0.07).setAngle(-24).setScrollFactor(0).setDepth(9350).setBlendMode(Phaser.BlendModes.ADD);
       }
     } else if (theme === 'autumn') overlay(0xff8a30, 0.05);
-    else if (theme === 'ruin') overlay(0x0c1430, 0.3);
+    else if (theme === 'ruin') overlay(0x0c1430, 0.16);
     if (theme === 'forest' || theme === 'autumn') {
       // 구름 그림자: 크고 흐린 그림자가 천천히 지나감
       for (let i = 0; i < 3; i++) {
-        const c = this.add.ellipse(Math.random() * w, Math.random() * h, 260 + i * 60, 150 + i * 30, 0x0a1a10, 0.1).setDepth(-14);
+        const c = this.add.ellipse(Math.random() * w, Math.random() * h, 260 + i * 60, 150 + i * 30, 0x0a1a10, 0.1).setDepth(-1600);
         this.ambient.push({ o: c, vx: 6 + i * 2, vy: 2, ph: 0, base: 0.1 });
       }
     }
     // 가장자리 어둡게(비네트): 가운데 전투는 밝게, 화면 끝은 분위기 있게
     if (this.textures.exists('vignette')) {
       this.add.image(vw / 2, vh / 2, 'vignette').setDisplaySize(vw * 1.15, vh * 1.1).setScrollFactor(0).setDepth(9450)
-        .setAlpha(theme === 'ruin' ? 0.75 : theme === 'sky' ? 0.25 : 0.45).setTint(theme === 'ruin' ? 0x050818 : theme === 'autumn' ? 0x2a1206 : 0x061408);
+        .setAlpha(theme === 'ruin' ? 0.6 : theme === 'sky' ? 0.25 : 0.45).setTint(theme === 'ruin' ? 0x050818 : theme === 'autumn' ? 0x2a1206 : 0x061408);
     }
     else if (theme === 'sky') overlay(0xfff0d0, 0.05);
   }
@@ -564,8 +450,8 @@ class BattleScene extends Phaser.Scene {
       const k = 0.85 + 0.15 * Math.sin(now / 90 + g.ph) + 0.05 * Math.sin(now / 37 + g.ph * 2);
       g.o.setAlpha(g.a * k).setDisplaySize(g.r * (0.95 + 0.05 * k), g.r * 0.9 * (0.95 + 0.05 * k));
     }
-    const f = Math.floor(now / 160) % 2;
-    for (const t of this.torchImgs) t.setFrame(25 + ((f + Math.floor(t.x)) % 2));
+    // 불꽃이 흔들리게 좌우로 가끔 뒤집고 살짝 늘였다 줄임
+    this.torchImgs.forEach((t, i) => t.setFlipX(Math.floor(now / 170 + i * 1.7) % 2 === 0).setScale(DOT, DOT * (1 + 0.04 * Math.sin(now / 80 + i))));
   }
 
   /** 화면 가운데 큰 글씨: 조작 화면(UIScene)이 그림 (카메라 확대와 무관하게) */
@@ -647,6 +533,7 @@ class BattleScene extends Phaser.Scene {
     // 주인공들
     const now = this.time.now;
     this.updateAmbient(now, dt);
+    this.updateTall();
     const animSpeed = sh.speed;
     s.party.forEach((h, i) => this.drawHero(h, this.heroes[i], now, animSpeed, i === s.leader));
     const lead = s.party[s.leader];
@@ -913,16 +800,22 @@ class BattleScene extends Phaser.Scene {
 }
 
 // ---------------- 조작 화면(위에 겹치는 장면) ----------------
-type Pill = { bg: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text; x: number; y: number; w: number; h: number };
-type AllyBtn = { bg: Phaser.GameObjects.Arc; face: Phaser.GameObjects.Image; cd: Phaser.GameObjects.Graphics; hp: Phaser.GameObjects.Graphics; x: number; y: number; r: number; idx: number };
+type Pill = { bg: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number; w: number; h: number };
+type AllyBtn = { ring: Phaser.GameObjects.Image; bg: Phaser.GameObjects.Arc; face: Phaser.GameObjects.Image; cd: Phaser.GameObjects.Graphics; hp: Phaser.GameObjects.Graphics; x: number; y: number; r: number; idx: number };
+
+/** 체력 틀 높이 */
+const HP_H = 26;
+/** 놋쇠 테 그림 폭 ÷ 안쪽 구멍 폭 */
+const RING = 256 / 192;
 
 class UIScene extends Phaser.Scene {
   private shared!: Shared;
-  private stick!: { base: Phaser.GameObjects.Arc; knob: Phaser.GameObjects.Arc; pointerId: number | null; cx: number; cy: number };
+  private stick!: { base: Phaser.GameObjects.Image; knob: Phaser.GameObjects.Image; r: number; pointerId: number | null; cx: number; cy: number };
   private hpBar!: Phaser.GameObjects.Graphics;
   private hpText!: Phaser.GameObjects.Text;
   private enemyText!: Phaser.GameObjects.Text;
   private skillBtn!: Phaser.GameObjects.Arc;
+  private skillRing!: Phaser.GameObjects.Image;
   private skillCd!: Phaser.GameObjects.Graphics;
   private skillText!: Phaser.GameObjects.Text;
   private pointer!: Phaser.GameObjects.Graphics;
@@ -951,6 +844,8 @@ class UIScene extends Phaser.Scene {
     const R = Math.min(W, H) * 0.13;
 
     // 상단: 리더 체력·남은 적
+    // 놋쇠 틀(210×27칸, 속은 x 10~200 · y 3~24칸) 안에 체력 막대
+    this.add.image(8, 4, 'hud-hpbar').setOrigin(0).setDisplaySize(this.hpW(W), HP_H);
     this.hpBar = this.add.graphics();
     this.hpText = this.add.text(0, 0, '', { fontFamily: 'sans-serif', resolution: DPR, fontSize: '12px', fontStyle: 'bold', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
     this.pointer = this.add.graphics();
@@ -963,16 +858,18 @@ class UIScene extends Phaser.Scene {
     const cx = R * 1.5;
     const cy = H - R * 1.6;
     this.stick = {
-      base: this.add.circle(cx, cy, R, 0xffffff, 0.12).setStrokeStyle(2, 0xffffff, 0.35),
-      knob: this.add.circle(cx, cy, R * 0.45, 0xffffff, 0.45),
+      base: this.add.image(cx, cy, 'hud-stick').setDisplaySize(R * 2.1, R * 2.1).setAlpha(0.6),
+      knob: this.add.image(cx, cy, 'hud-knob').setDisplaySize(R * 0.95, R * 0.95).setAlpha(0.95),
+      r: R,
       pointerId: null,
       cx,
       cy,
     };
 
     // 오른쪽 아래: 리더 스킬. 기본 공격은 사거리 안 적에게 자동으로 나감
-    this.skillBtn = this.add.circle(W - R * 1.4, H - R * 1.4, R * 0.85, 0xb06ad9, 0.9).setStrokeStyle(3, 0x000000, 0.3);
+    this.skillBtn = this.add.circle(W - R * 1.4, H - R * 1.4, R * 0.85, 0xb06ad9, 0.9);
     this.skillCd = this.add.graphics();
+    this.skillRing = this.ring(this.skillBtn.x, this.skillBtn.y, this.skillBtn.radius);
     this.skillText = this.add.text(this.skillBtn.x, this.skillBtn.y, '', { fontFamily: 'sans-serif', resolution: DPR, fontSize: '13px', fontStyle: 'bold', color: '#fff', align: 'center' }).setOrigin(0.5);
 
     // 자동·배속 버튼 위: 동료 얼굴 버튼 세로로 (누르면 그 동료의 스킬). 가운데 아래는 앱 쪽 초상이 가림
@@ -984,32 +881,34 @@ class UIScene extends Phaser.Scene {
       const j = this.allyBtns.length;
       const x = W - ar - 14;
       const y = pwTop - 14 - ar - j * (ar * 2 + 16);
-      const bg = this.add.circle(x, y, ar, hexColor(h.def.colors.outfit), 0.95).setStrokeStyle(3, 0x000000, 0.45);
+      const bg = this.add.circle(x, y, ar, hexColor(h.def.colors.outfit), 0.95);
       const key = `hero-${h.def.id}`;
       const src = this.textures.get(key);
       const frameW = src.getSourceImage().height / 8;
       const sd = src.getSourceImage().width / src.getSourceImage().height > 2;
       // 정면 대기 첫 칸의 윗부분(얼굴)이 보이게 크게
-      const face = this.add.image(x, y, key, sd ? 4 : 0).setOrigin(0.5, sd ? 0.25 : 0.45).setScale((ar * (sd ? 4.2 : 2.6)) / frameW);
+      const face = this.add.image(x, y, key, sd ? 4 : 0).setOrigin(0.5, sd ? 0.3 : 0.45).setScale((ar * (sd ? 3.8 : 2.6)) / frameW);
       // SD 그림은 머리 부분만 (칸 96 기준 x 26~70, y 6~42)
       if (sd) face.setCrop((26 / 96) * frameW, (6 / 96) * frameW, (44 / 96) * frameW, (36 / 96) * frameW);
       const cd = this.add.graphics();
+      const ring = this.ring(x, y, ar);
       const hp = this.add.graphics();
-      this.allyBtns.push({ bg, face, cd, hp, x, y, r: ar, idx });
+      this.allyBtns.push({ ring, bg, face, cd, hp, x, y, r: ar, idx });
     });
 
     // 스킬 버튼 위: 자동전투, 배속 (켜져 있으면 노란색)
     const pw = Math.max(50, R * 1.1);
     const ph = Math.max(26, R * 0.55);
     const pill = (x: number, y: number): Pill => ({
-      bg: this.add.graphics(),
+      bg: this.add.image(x, y, 'hud-pill_off').setDisplaySize(pw, ph),
       label: this.add.text(x, y, '', { fontFamily: 'sans-serif', resolution: DPR, fontSize: '13px', fontStyle: 'bold', color: '#fff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5),
       x, y, w: pw, h: ph,
     });
     const rowY = this.skillBtn.y - this.skillBtn.radius - ph / 2 - 12;
     this.speedBtn = pill(W - pw / 2 - 10, rowY);
     this.autoBtn = pill(this.speedBtn.x - pw - 8, rowY);
-    this.soundBtn = { ...pill(W - 12 - ph / 2, 66), w: ph };
+    this.soundBtn = { ...pill(W - 12 - ph / 2, 72), w: ph };
+    this.soundBtn.bg.setTexture('hud-stick').setDisplaySize(ph + 4, ph + 4);
     this.drawToggles();
     const inPill = (pt: Phaser.Input.Pointer, b: { x: number; y: number; w: number; h: number }) =>
       Math.abs(pt.x / DPR - b.x) <= b.w / 2 + 4 && Math.abs(pt.y / DPR - b.y) <= b.h / 2 + 6;
@@ -1038,6 +937,7 @@ class UIScene extends Phaser.Scene {
         held.set(pt.id, 'skill');
         this.shared.input.skill = true;
         this.skillBtn.setScale(0.92);
+        this.skillRing.setDisplaySize(this.skillBtn.radius * RING * 1.84, this.skillBtn.radius * RING * 1.84);
       } else if (pt.x / DPR < (this.scale.width / DPR) * 0.5 && this.stick.pointerId === null) {
         this.stick.pointerId = pt.id;
         this.stick.cx = pt.x / DPR;
@@ -1051,7 +951,7 @@ class UIScene extends Phaser.Scene {
       const dx = pt.x / DPR - this.stick.cx;
       const dy = pt.y / DPR - this.stick.cy;
       const len = Math.hypot(dx, dy);
-      const max = this.stick.base.radius;
+      const max = this.stick.r;
       const k = len > max ? max / len : 1;
       this.stick.knob.setPosition(this.stick.cx + dx * k, this.stick.cy + dy * k);
       const dead = max * 0.18;
@@ -1063,6 +963,7 @@ class UIScene extends Phaser.Scene {
       if (h === 'skill') {
         this.shared.input.skill = false;
         this.skillBtn.setScale(1);
+        this.skillRing.setDisplaySize(this.skillBtn.radius * RING * 2, this.skillBtn.radius * RING * 2);
       }
       held.delete(pt.id);
       if (pt.id === this.stick.pointerId) {
@@ -1095,11 +996,18 @@ class UIScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.game.events.off('banner', onBanner));
   }
 
+  private hpW(W: number) {
+    return Math.min(230, W * 0.54);
+  }
+
+  /** 둥근 버튼에 두르는 놋쇠 테 (안쪽 구멍 = 반지름 r) */
+  private ring(x: number, y: number, r: number) {
+    return this.add.image(x, y, 'hud-ring').setDisplaySize(r * 2 * RING, r * 2 * RING);
+  }
+
   private drawToggles() {
     const draw = (b: Pill, on: boolean, text: string) => {
-      b.bg.clear();
-      b.bg.fillStyle(on ? 0xffc93c : 0x000000, on ? 0.95 : 0.5).fillRoundedRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, b.h / 2);
-      b.bg.lineStyle(2, on ? 0x7a4a00 : 0xffffff, on ? 0.9 : 0.4).strokeRoundedRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, b.h / 2);
+      if (b !== this.soundBtn) b.bg.setTexture(on ? 'hud-pill_on' : 'hud-pill_off');
       b.label.setText(text).setColor(on ? '#3a2300' : '#ffffff').setStroke(on ? '#ffe9a8' : '#000000', on ? 0 : 3);
     };
     draw(this.autoBtn, this.shared.auto, 'AUTO');
@@ -1153,12 +1061,14 @@ class UIScene extends Phaser.Scene {
     if (!s) return;
     const W = this.scale.width / DPR;
     const p = s.player;
-    const bw = Math.min(220, W * 0.5);
+    const bw = this.hpW(W);
+    const hx = 8 + (bw * 11) / 210;
+    const hy = 4 + (HP_H * 5) / 27;
     this.hpBar.clear();
-    this.hpBar.fillStyle(0x000000, 0.55).fillRoundedRect(12, 6, bw, 16, 6);
     const ratio = p.hp / p.maxHp;
-    this.hpBar.fillStyle(ratio > 0.5 ? 0x4cc38a : ratio > 0.25 ? 0xf0b429 : 0xe5534b, 1).fillRoundedRect(14, 8, (bw - 4) * ratio, 12, 5);
-    this.hpText.setPosition(12 + bw / 2, 14).setText(`${p.def.name}  ${p.hp}/${p.maxHp}`);
+    this.hpBar.fillStyle(ratio > 0.5 ? 0x4cc38a : ratio > 0.25 ? 0xf0b429 : 0xe5534b, 1).fillRect(hx, hy, ((bw * 189) / 210) * ratio, (HP_H * 18) / 27);
+    this.hpBar.fillStyle(0xffffff, 0.28).fillRect(hx, hy, ((bw * 189) / 210) * ratio, (HP_H * 5) / 27);
+    this.hpText.setPosition(8 + bw / 2, 4 + HP_H / 2).setText(`${p.def.name}  ${p.hp}/${p.maxHp}`);
     this.enemyText.setText(`남은 적 ${s.monsters.filter((m) => m.hp > 0).length}`);
     this.drawPointer(s);
     const st = this.shared.stage;
@@ -1199,6 +1109,7 @@ class UIScene extends Phaser.Scene {
       b.idx = idx ?? -1;
       const visible = !!h;
       b.bg.setVisible(visible);
+      b.ring.setVisible(visible);
       b.face.setVisible(visible);
       b.cd.clear();
       b.hp.clear();
@@ -1212,11 +1123,11 @@ class UIScene extends Phaser.Scene {
       const cdLeft = Math.max(0, h.skillReadyAt - s.t);
       if (h.down) b.cd.fillStyle(0x000000, 0.6).fillCircle(b.x, b.y, b.r);
       else if (cdLeft > 0) b.cd.fillStyle(0x000000, 0.55).slice(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * cdLeft) / h.skillCd, false).fillPath();
-      else b.cd.lineStyle(3, 0xffd34d, 0.6 + 0.4 * Math.sin(this.time.now / 150)).strokeCircle(b.x, b.y, b.r + 2);
+      else b.cd.lineStyle(3, 0xffd34d, 0.6 + 0.4 * Math.sin(this.time.now / 150)).strokeCircle(b.x, b.y, b.r * 1.12);
       // 동료 체력 (버튼 아래 막대)
       const hr = h.hp / h.maxHp;
-      b.hp.fillStyle(0x000000, 0.6).fillRect(b.x - b.r, b.y + b.r + 3, b.r * 2, 4);
-      b.hp.fillStyle(hr > 0.5 ? 0x4cc38a : hr > 0.25 ? 0xf0b429 : 0xe5534b, 1).fillRect(b.x - b.r, b.y + b.r + 3, b.r * 2 * hr, 4);
+      b.hp.fillStyle(0x000000, 0.6).fillRect(b.x - b.r, b.y + b.r + 5, b.r * 2, 4);
+      b.hp.fillStyle(hr > 0.5 ? 0x4cc38a : hr > 0.25 ? 0xf0b429 : 0xe5534b, 1).fillRect(b.x - b.r, b.y + b.r + 5, b.r * 2 * hr, 4);
     });
   }
 }

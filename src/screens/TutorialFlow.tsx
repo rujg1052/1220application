@@ -1,5 +1,6 @@
 // 처음 시작 → 오프닝 스토리 → 튜토리얼 전투 → 우편(보급품) → 첫 모집 → 마무리 스토리 → 로비
 // 단계는 서버(profiles.tutorial)에 저장되어, 도중에 앱을 꺼도 이어서 진행돼요.
+import { Frame } from '../frames';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -75,6 +76,7 @@ export default function TutorialFlow() {
             <ActivityIndicator color={C.primary} size="large" />
           ) : (
             <View style={styles.card}>
+              <Frame name="panel" />
               <Text style={styles.errorText}>{error}</Text>
               <Button label="다시 시도" onPress={() => advance(step)} style={{ alignSelf: 'stretch' }} />
             </View>
@@ -112,6 +114,7 @@ function TutorialBattle({ onWin }: { onWin: () => void }) {
       {result !== null && (
         <View style={styles.overlay}>
           <View style={styles.card}>
+            <Frame name="panel" />
             <Text style={[styles.title, { color: result ? C.primary : C.danger }]}>
               {result ? '승리!' : '쓰러졌어요…'}
             </Text>
@@ -182,12 +185,14 @@ function MailStep({ busy, onDone }: { busy: boolean; onDone: () => void }) {
         <ActivityIndicator color={C.primary} style={{ margin: 30 }} />
       ) : got ? (
         <View style={styles.card}>
+          <Frame name="panel" />
           <Text style={styles.title}>받았어요!</Text>
           <RewardChips reward={got} />
           <Button label="계속" onPress={onDone} disabled={busy} style={{ alignSelf: 'stretch' }} />
         </View>
       ) : (
         <View style={styles.card}>
+          <Frame name="panel" />
           {unclaimed.length === 0 ? (
             <Text style={styles.text}>새 우편이 없어요.</Text>
           ) : (
@@ -299,11 +304,7 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#17113af5',
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#0f0b26',
-    padding: 20,
+    padding: 26,
     gap: 12,
     alignItems: 'center',
   },

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { Frame, frameFor } from './frames';
 import { Reward, rewardParts } from './game/economy';
 
 // 아르투아 색: 밤의 남보라 + 별등의 놋쇠빛. 글자는 순백 대신 양피지색
@@ -54,12 +55,13 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         small && styles.buttonSmall,
-        { backgroundColor: disabled ? C.panelLight : color, opacity: pressed ? 0.75 : 1 },
-        !disabled && color === C.primary && brass,
+        { opacity: pressed ? 0.8 : 1 },
+        pressed && { transform: [{ translateY: 2 }] },
         style,
       ]}
     >
-      <Text style={[styles.buttonText, small && { fontSize: 14 }, { color: onColor(color) }, disabled && { color: C.sub }]}>{label}</Text>
+      <Frame name={frameFor(color, disabled)} />
+      <Text style={[styles.buttonText, small && { fontSize: 14 }, { color: onColor(color) }, disabled && { color: '#35313f' }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -75,15 +77,11 @@ export function GemBadge({ gems }: { gems: number }) {
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: 6,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
+    paddingVertical: 15,
+    paddingHorizontal: 20,
     alignItems: 'center',
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: '#0f0b26',
   },
-  buttonSmall: { paddingVertical: 9, paddingHorizontal: 12 },
+  buttonSmall: { paddingVertical: 11, paddingHorizontal: 12 },
   buttonText: { color: C.ink, fontSize: 17, fontWeight: '800' },
   gem: {
     flexDirection: 'row',
@@ -164,6 +162,7 @@ export function Popup({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={ui.backdrop}>
         <View style={ui.popup}>
+          <Frame name="panel" />
           <Text style={ui.popupTitle}>{title}</Text>
           <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 10, alignItems: 'center' }}>
             {children}
@@ -228,16 +227,8 @@ const ui = StyleSheet.create({
   popup: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#17113af5',
-    borderRadius: 12,
-    borderTopWidth: 2,
-    borderColor: C.primary,
-    padding: 18,
+    padding: 24,
     gap: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    elevation: 10,
   },
   popupTitle: { color: C.glow, fontSize: 20, fontWeight: '900', textAlign: 'center' },
 });

@@ -1,6 +1,6 @@
 import { LoadingScene } from '../LoadingScene';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../App';
@@ -16,6 +16,8 @@ import BattleView, { type BattleEvent } from '../game/web/BattleView';
 import { BattleCast, BattleCastHandle } from './BattleCast';
 import { CHAPTER_END, loadSeen, markSeen } from '../game/mainStory';
 import StoryView from './StoryView';
+import { Frame } from '../frames';
+import { HUD } from '../game/artIndex';
 import { Button, C, RewardChips, Stars } from '../ui';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Battle'>;
@@ -154,6 +156,7 @@ export default function BattleScreen({ route, navigation }: Props) {
 
       <SafeAreaView style={styles.topBar} edges={['top']} pointerEvents="box-none">
         <Pressable onPress={leave} style={styles.exit} hitSlop={10}>
+          <Image source={HUD.stick.src} style={{ position: 'absolute', width: 38, height: 38 }} />
           <Text style={styles.exitText}>✕</Text>
         </Pressable>
         {tired && <Text style={styles.tired}>지침: {tiredIds.map((id) => CHARACTER_BY_ID[id]?.name ?? id).join(', ')} 공격력 -10%</Text>}
@@ -174,6 +177,7 @@ export default function BattleScreen({ route, navigation }: Props) {
       {phase.kind === 'error' && (
         <View style={styles.overlay}>
           <View style={styles.card}>
+            <Frame name="panel" />
             <Text style={[styles.title, { color: C.danger }]}>진행할 수 없어요</Text>
             <Text style={styles.text}>{phase.message}</Text>
             <Button label="돌아가기" onPress={() => navigation.goBack()} style={{ alignSelf: 'stretch' }} />
@@ -184,6 +188,7 @@ export default function BattleScreen({ route, navigation }: Props) {
       {phase.kind === 'result' && (
         <View style={styles.overlay}>
           <View style={styles.card}>
+            <Frame name="panel" />
             <Text style={[styles.title, { color: phase.won ? C.primary : C.danger }]}>
               {phase.won ? '클리어!' : '쓰러졌어요…'}
             </Text>
@@ -248,8 +253,6 @@ const styles = StyleSheet.create({
     marginLeft: 10,
     width: 34,
     height: 34,
-    borderRadius: 17,
-    backgroundColor: '#00000066',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -270,11 +273,7 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 360,
-    backgroundColor: '#17113af5',
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#0f0b26',
-    padding: 22,
+    padding: 26,
     gap: 10,
     alignItems: 'center',
   },

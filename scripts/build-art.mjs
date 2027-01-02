@@ -24,10 +24,11 @@ function folder(name) {
 const data = {
   heroes: folder('heroes'),
   monsters: folder('monsters'),
-  tiles: dataUri(join(art, 'tiles.png')),
-  // 맵 꾸미기 (scripts/make-battle-deco.py): 64×64 칸 바닥·소품, 128×160 칸 큰 나무·기둥
-  deco64: dataUri(join(art, 'deco64.png')),
-  deco128: dataUri(join(art, 'deco128.png')),
+  hud: folder('hud'), // 전투 화면 조작부 (scripts/comfy-map/bake_ui.py)
+  // 전투 맵 (scripts/comfy-map): 테마마다 나무·소품 묶음(atlas + frames)과 이음매 없는 바닥
+  maps: Object.fromEntries(
+    readdirSync(join(art, 'map')).sort().map((t) => [t, { ...folder(`map/${t}`), frames: JSON.parse(readFileSync(join(art, 'map', t, 'frames.json'), 'utf8')) }])
+  ),
 };
 
 const body =
@@ -91,7 +92,7 @@ function listFolder(name) {
 // 직업별 일러스트 → 캐릭터 표정 그림 (art/standing_src → art/expressions)
 importStanding();
 
-const groups = { BACKGROUNDS: 'backgrounds', STANDING: 'standing', UI_ICONS: 'ui', PORTRAITS: 'portraits', WEAPONS: 'weapons', LOADING: 'loading' };
+const groups = { BACKGROUNDS: 'backgrounds', STANDING: 'standing', UI_ICONS: 'ui', PORTRAITS: 'portraits', WEAPONS: 'weapons', LOADING: 'loading', FRAMES: 'frames', HUD: 'hud' };
 let index =
   '// 자동 생성 파일: 직접 고치지 말고 art/ 폴더에 그림을 넣거나 바꾼 뒤 `npm run art`\n' +
   '// (push하면 GitHub Actions가 다시 만들어요)\n' +

@@ -2,6 +2,7 @@
 // 지형: # 벽, T 나무, R 바위 (못 지나감) / . 풀, * 꽃, = 흙길 (지나감)
 // 3장 지형: ~ 물 (못 지나감), 돌바닥은 StageDef.floor = 'stone'
 // 4장 지형: ^ 하늘 낭떠러지 (못 지나감), 구름 바닥은 floor = 'cloud', = 는 금빛 별길
+// 모든 장: t 나무·기둥·소품 한 칸 (못 지나감. 지도에 직접 쓰지 않고 scatter()가 빈 땅에 흩뿌림)
 // 등장: P 시작 위치, s 슬라임, b 박쥐, k 해골기사, K 해골 왕, Q 재의 사제(3장 보스), Z 별을 삼킨 자(4장 보스)
 // 행동이 다른 적(a 궁수, c 돌진 박쥐, m 큰 슬라임, h 치유 박쥐)은 spice()가 장마다 일부 적을 바꿔 넣음
 // 보상·별 조건은 서버(supabase/v2.sql)가 정함. 스테이지를 늘리면 서버의 최대 스테이지(10)도 같이 바꿔야 함
@@ -406,16 +407,47 @@ export function spice(map: string[], chapter: number): string[] {
   );
 }
 
+/**
+ * 빈 땅에 나무·기둥·소품(t, 한 칸)을 흩뿌려 화면 어디를 봐도 비어 보이지 않게 함. 늘 같은 자리(스테이지 번호로 정함).
+ * 길막음이 생기지 않게: 둘레 8칸이 모두 걸을 수 있는 땅인 칸에만, 서로 4칸 넘게 떨어뜨려 놓고,
+ * 시작 위치·적·길에서는 떨어뜨림. 홀로 선 한 칸은 언제나 돌아서 갈 수 있음.
+ */
+export function scatter(map: string[], id: number): string[] {
+  const g = map.map((r) => [...r]);
+  const rows = g.length;
+  const cols = g[0].length;
+  let seed = id * 9301 + 49297;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const near = (x: number, y: number, d: number, bad: (c: string) => boolean) => {
+    for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) if (bad(g[y + j]?.[x + i] ?? '#')) return true;
+    return false;
+  };
+  const open = (c: string) => c === '.' || c === '*';
+  const spots: [number, number][] = [];
+  for (let y = 2; y < rows - 2; y++) for (let x = 2; x < cols - 2; x++) spots.push([x, y]);
+  for (let i = spots.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [spots[i], spots[j]] = [spots[j], spots[i]];
+  }
+  // 보스 방은 넓게 싸우도록 듬성듬성
+  const gap = id % 5 === 0 ? 5 : 4;
+  for (const [x, y] of spots) {
+    if (!open(g[y][x]) || near(x, y, 1, (c) => !open(c)) || near(x, y, 2, (c) => SPAWN.test(c)) || near(x, y, gap - 1, (c) => c === 't')) continue;
+    g[y][x] = 't';
+  }
+  return g.map((r) => r.join(''));
+}
+
 export const STAGES: StageDef[] = [
-  ...CHAPTER1.map((st) => ({ ...st, chapter: 1, map: widen(st.map) })),
+  ...CHAPTER1.map((st) => ({ ...st, chapter: 1, map: scatter(widen(st.map), st.id) })),
   ...CHAPTER1.map((st, i) => ({
     id: st.id + 5,
     chapter: 2,
     name: CHAPTER2_NAMES[i],
-    map: spice(widen(st.map.map(harden)), 2),
+    map: scatter(spice(widen(st.map.map(harden)), 2), st.id + 5),
   })),
-  ...CHAPTER3.map((st) => ({ ...st, chapter: 3, floor: 'stone' as const, map: spice(widen(st.map), 3) })),
-  ...CHAPTER4.map((st) => ({ ...st, chapter: 4, floor: 'cloud' as const, map: spice(widen(st.map), 4) })),
+  ...CHAPTER3.map((st) => ({ ...st, chapter: 3, floor: 'stone' as const, map: scatter(spice(widen(st.map), 3), st.id) })),
+  ...CHAPTER4.map((st) => ({ ...st, chapter: 4, floor: 'cloud' as const, map: scatter(spice(widen(st.map), 4), st.id) })),
 ];
 
 export const CHAPTERS = [

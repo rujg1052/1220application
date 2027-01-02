@@ -1,5 +1,6 @@
 // 개발자 모드: 보석·크레딧·스태미나·재료·캐릭터를 자유롭게 넣기 (시험용).
 // 서버(supabase/dev.sql)에서 비밀번호로 연 계정만 쓸 수 있어요. 로비의 버전 글자를 5번 누르면 열림.
+import { Frame } from '../frames';
 import React, { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { devApi } from '../api';
@@ -70,6 +71,7 @@ export default function DevPanel({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View style={styles.backdrop}>
         <View style={styles.box}>
+          <Frame name="panel" />
           <View style={styles.titleRow}>
             <UiIcon name="dev" size={28} />
             <Text style={styles.title}>개발자 모드</Text>
@@ -163,11 +165,7 @@ const styles = StyleSheet.create({
   box: {
     width: '100%',
     maxWidth: 400,
-    backgroundColor: '#17113af5',
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#0f0b26',
-    padding: 16,
+    padding: 22,
     gap: 10,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

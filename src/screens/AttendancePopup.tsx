@@ -1,3 +1,4 @@
+import { Frame } from '../frames';
 import React, { useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
@@ -44,6 +45,7 @@ export default function AttendancePopup({ visible, onClose }: { visible: boolean
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View style={styles.backdrop}>
         <View style={styles.box}>
+          <Frame name="panel" />
           <View style={styles.titleRow}>
             <UiIcon name="attend" size={30} />
             <Text style={styles.title}>출석 보상</Text>
@@ -95,11 +97,7 @@ const styles = StyleSheet.create({
   box: {
     width: '100%',
     maxWidth: 400,
-    backgroundColor: '#17113af5',
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#0f0b26',
-    padding: 16,
+    padding: 22,
     gap: 10,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

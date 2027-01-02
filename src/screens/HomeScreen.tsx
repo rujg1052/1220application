@@ -1,6 +1,7 @@
 // 로비: 배경이 화면을 꽉 채우고 대표 캐릭터가 크게 서 있는 한 장면.
 // 기능은 가장자리의 작은 아이콘으로 들어가고, 위에는 얇은 재화 줄만 있어요.
 import { LoadingScene } from '../LoadingScene';
+import { Frame } from '../frames';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, GestureResponderEvent, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -218,6 +219,7 @@ export default function HomeScreen({ navigation }: Props) {
             onPress={() => navigation.navigate('CharacterDetail', { id: hero.id })}
             hitSlop={8}
           >
+            <Frame name="panel" corner={18} />
             <Text style={[styles.rarity, { color: RARITY_COLOR[hero.rarity] }]}>{hero.rarity}</Text>
             <Text style={styles.heroName}>{hero.name}</Text>
             {ho && (
@@ -284,7 +286,7 @@ const styles = StyleSheet.create({
   leftCol: { position: 'absolute', left: 8, gap: 14 },
   rightTop: { position: 'absolute', right: 8 },
   rightCol: { position: 'absolute', right: 8, flexDirection: 'row', gap: 4, alignItems: 'flex-end' },
-  plate: { position: 'absolute', left: 14, maxWidth: '46%' },
+  plate: { position: 'absolute', left: 10, maxWidth: '47%', paddingHorizontal: 14, paddingVertical: 11 },
   mateChip: { position: 'absolute', left: 10, flexDirection: 'row', alignItems: 'center', zIndex: 3 },
   mate: { position: 'absolute', alignItems: 'flex-start' },
   rarity: { fontWeight: '900', fontSize: 12, ...shadow },

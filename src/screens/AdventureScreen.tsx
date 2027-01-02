@@ -1,4 +1,5 @@
 // 모험: 지도 장면 위에 스테이지 마디가 길로 이어져 있음. 마디를 누르면 아래에 출격 정보가 떠오름.
+import { Frame } from '../frames';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +13,7 @@ import { firstClearGems, fragName, HARD_DAILY, HARD_STAMINA, hardChar, hardParSe
 import { Portrait } from '../game/Portrait';
 import { CHAPTERS, STAGES } from '../game/stages';
 import { BACKGROUNDS } from '../game/artIndex';
-import { C, grad, Popup, RewardChips, Stars } from '../ui';
+import { C, Popup, RewardChips, Stars } from '../ui';
 import { bondOf, TIRED } from '../game/bond';
 import { Chip, EdgeIcon, Scene, SceneButton, Shade, shadow, Standing, TopBar } from '../scene';
 import { CHAPTER_END, loadSeen, markSeen, STAGE_STORY, STORY_TITLE } from '../game/mainStory';
@@ -159,15 +160,12 @@ export default function AdventureScreen({ navigation }: Props) {
                 style={[
                   styles.node,
                   { width: boss ? 64 : 54, height: h },
-                  boss && styles.nodeBoss,
-                  st > 0 && styles.nodeClear,
-                  st > 0 && lamp,
-                  hard && styles.nodeHard,
-                  !open && styles.nodeLocked,
-                  openStage === s.id && styles.nodeOn,
+                  !open && { opacity: 0.85 },
                 ]}
               >
-                <Text style={[styles.nodeText, boss && { fontSize: 16 }, st > 0 && { color: C.ink, textShadowRadius: 0 }]}>
+                <Frame name={!open ? 'gray' : st > 0 ? 'gold' : boss || hard ? 'red' : 'violet'} />
+                {openStage === s.id && <View style={styles.nodeOn} />}
+                <Text style={[styles.nodeText, boss && { fontSize: 16 }, open && st > 0 && { color: C.ink, textShadowColor: 'transparent' }]}>
                   {open ? `${ch.id}-${(i % 5) + 1}` : '?'}
                 </Text>
               </Pressable>
@@ -187,12 +185,15 @@ export default function AdventureScreen({ navigation }: Props) {
       </View>
 
       {/* 장 이름 + 넘기기 */}
-      <View style={[styles.chapter, { top: insets.top + 48 }]}>
+      <View style={[styles.chapter, { top: insets.top + 48 }]} pointerEvents="box-none">
         <Pressable disabled={chIdx === 0} onPress={() => { setChapter(CHAPTERS[chIdx - 1].id); setOpenStage(null); }} hitSlop={12}>
           <Text style={[styles.arrow, chIdx === 0 && { opacity: 0.25 }]}>◀</Text>
         </Pressable>
         <View style={{ alignItems: 'center' }}>
-          <Text style={styles.chapterName}>{ch.name}</Text>
+          <View style={styles.chapterPlate}>
+            <Frame name="plate" />
+            <Text style={styles.chapterName}>{ch.name}</Text>
+          </View>
           {!hard && !chapterOpen && <Text style={styles.small}>앞 장을 클리어하면 열려요</Text>}
           {state.v3 && (
             <View style={styles.modeRow}>
@@ -351,9 +352,6 @@ export default function AdventureScreen({ navigation }: Props) {
   );
 }
 
-/** 깬 스테이지: 불 켜진 등 */
-const lamp = grad('to bottom', '#fff3cf', '#e9a94c');
-
 const styles = StyleSheet.create({
   storyBtn: { position: 'absolute', left: 8 },
   storyRow: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#ffffff14', alignSelf: 'stretch' },
@@ -363,20 +361,14 @@ const styles = StyleSheet.create({
   node: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#5a4a8c',
-    borderWidth: 2,
-    borderColor: '#a898e0',
-    borderRadius: 8,
   },
-  nodeBoss: { backgroundColor: '#6a2430' },
-  nodeHard: { borderColor: '#ff6a4a' },
   modeRow: { flexDirection: 'row', gap: 6, marginTop: 4 },
-  nodeClear: { backgroundColor: C.primary, borderColor: C.glow },
-  nodeLocked: { backgroundColor: '#2a2833', opacity: 0.75 },
-  nodeOn: { borderColor: '#fff', borderWidth: 3 },
+  /** 고른 스테이지: 흰 테두리 */
+  nodeOn: { position: 'absolute', left: -4, right: -4, top: -4, bottom: -4, borderColor: '#fff', borderWidth: 3, borderRadius: 8 },
   nodeText: { color: '#fff', fontWeight: '900', fontSize: 13, ...shadow },
   nodeName: { color: '#fff', fontSize: 11, fontWeight: '900', marginTop: 1, ...shadow },
   chapter: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18 },
+  chapterPlate: { paddingHorizontal: 26, paddingVertical: 10 },
   chapterName: { color: C.glow, fontSize: 18, fontWeight: '900', ...shadow },
   arrow: { color: '#fff', fontSize: 18, ...shadow },
   heroBtn: { position: 'absolute', left: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },

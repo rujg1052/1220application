@@ -7,7 +7,7 @@ import { BOND_STORY } from '../src/game/bondStory';
 import { STORY, STORY_BG } from '../src/game/story';
 
 const MOODS = new Set(['neutral', 'smile', 'happy', 'angry', 'sad', 'surprised', 'damaged']);
-const TILES = new Set(['#', 'T', 'R', '.', '*', '=', '~', '^', 'P', ...Object.keys(MONSTER_STATS)]);
+const TILES = new Set(['#', 'T', 'R', 't', '.', '*', '=', '~', '^', 'P', ...Object.keys(MONSTER_STATS)]);
 
 describe.each(STAGES.map((s) => [`${s.id} ${s.name}`, s] as const))('스테이지 %s', (_, st) => {
   test('지도 모양과 글자', () => {

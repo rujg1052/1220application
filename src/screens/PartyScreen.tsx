@@ -1,5 +1,6 @@
 // 파티 편성: 최대 3명. 맨 앞(리더)은 직접 조작, 나머지 둘은 자동으로 싸우고 얼굴 버튼으로 스킬을 씀.
 // 출전하지 않은 캐릭터는 전투가 끝날 때마다 피로가 조금씩 풀림.
+import { Frame } from '../frames';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,7 +40,8 @@ export default function PartyScreen(_: Props) {
             const id = party[i];
             const c = id ? CHARACTER_BY_ID[id] : null;
             return (
-              <Pressable key={i} testID={`party-slot-${i}`} style={[styles.slot, i === 0 && styles.leadSlot]} onPress={() => id && i > 0 && lead(id)}>
+              <Pressable key={i} testID={`party-slot-${i}`} style={styles.slot} onPress={() => id && i > 0 && lead(id)}>
+                <Frame name={i === 0 ? 'violet' : 'panel'} corner={16} />
                 <Text style={[styles.slotTag, i === 0 && { color: '#ffd34d' }]}>{i === 0 ? '★ 리더' : `동료 ${i}`}</Text>
                 {c ? (
                   <>
@@ -63,7 +65,8 @@ export default function PartyScreen(_: Props) {
             const idx = party.indexOf(c.id);
             const tired = bondOf(c.id).fatigue >= TIRED;
             return (
-              <Pressable key={c.id} testID={`party-pick-${c.id}`} style={[styles.card, idx >= 0 && styles.cardOn]} onPress={() => toggle(c.id)}>
+              <Pressable key={c.id} testID={`party-pick-${c.id}`} style={styles.card} onPress={() => toggle(c.id)}>
+                <Frame name={idx >= 0 ? 'violet' : 'panel'} corner={14} />
                 <Portrait id={c.id} size={46} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name}>
@@ -87,8 +90,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 14, gap: 12 },
   help: { color: '#ffffffcc', fontSize: 12, lineHeight: 17, ...shadow },
   slots: { flexDirection: 'row', gap: 8 },
-  slot: { flex: 1, minHeight: 190, borderRadius: 10, backgroundColor: '#17113acc', borderWidth: 2, borderColor: '#ffffff22', padding: 8, alignItems: 'center', gap: 4 },
-  leadSlot: { borderColor: '#ffd34d' },
+  slot: { flex: 1, minHeight: 200, padding: 14, alignItems: 'center', gap: 4 },
   slotTag: { color: '#ffffffaa', fontSize: 11, fontWeight: '900' },
   name: { color: C.text, fontSize: 14, fontWeight: '900' },
   role: { fontSize: 12, fontWeight: '900' },
@@ -97,7 +99,6 @@ const styles = StyleSheet.create({
   tiny: { color: '#ffffff99', fontSize: 10 },
   section: { color: C.text, fontSize: 14, fontWeight: '900', marginTop: 6, ...shadow },
   grid: { gap: 6 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 10, backgroundColor: '#17113aaa', borderWidth: 2, borderColor: 'transparent' },
-  cardOn: { borderColor: '#ffd34d', backgroundColor: '#2a1f5acc' },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
   badge: { color: '#3a2300', backgroundColor: '#ffc93c', fontSize: 11, fontWeight: '900', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
 });
